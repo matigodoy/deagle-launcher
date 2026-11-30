@@ -265,7 +265,7 @@ Para que el proyecto pueda seguir público, hay límites que **no se cruzan**:
 
 ## Ideas y pendientes
 
-- Elegir monitor: falta un parche al motor (`-display N` en `VID_CreateWindow`, `engine/platform/sdl2/vid_sdl2.c`).
+- Elegir monitor: depende de [FWGS PR #2848](https://github.com/FWGS/xash3d-fwgs/pull/2848) (cvar `vid_display` en `video.cfg`). El launcher ya lo detecta y escribe `vid_display` antes de abrir el juego.
 - Discord Rich Presence: el código está, falta el ID de la aplicación de Discord en [`discord.rs`](src-tauri/src/discord.rs).
 - Firmar y notarizar la app con Apple Developer.
 

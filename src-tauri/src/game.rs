@@ -32,7 +32,7 @@ pub struct GameDirStatus {
     pub client: bool,
     /// YaPB bots are installed into `cstrike/dlls`.
     pub bots: bool,
-    /// Engine understands `-display <n>` (needs the patched engine).
+    /// Engine remembers the window's display in `vid_display` (FWGS PR #2848).
     pub supports_display: bool,
     /// Everything required to launch is in place.
     pub ok: bool,
@@ -62,7 +62,9 @@ pub fn check(dir: &Path, data_dir: Option<&Path>) -> GameDirStatus {
     let client = any_file(&dir.join("cstrike/cl_dlls"), &["client_arm64.dylib", "client.dylib"])
         && dir.join("cstrike/extras.pk3").is_file();
     let bots = any_file(&dir.join("cstrike/dlls"), &["yapb_arm64.dylib", "yapb.dylib"]);
-    let supports_display = file_contains(&dir.join(ENGINE_LIB), b"-display");
+    // Engines that remember the window's display register the vid_display cvar
+    // (its name is stored as a C string, hence the surrounding NULs).
+    let supports_display = file_contains(&dir.join(ENGINE_LIB), b"\0vid_display\0");
 
     GameDirStatus {
         engine: has_engine,
@@ -163,11 +165,23 @@ pub fn read_cvars(dir: &Path, names: &[&str]) -> HashMap<String, String> {
 /// new ones. The game execs this file at startup and rewrites it on exit, so
 /// only call this while the game is not running. Values must already be safe.
 pub fn write_cvars(dir: &Path, values: &[(&str, String)]) -> Result<(), String> {
-    let path = config_path(dir);
-    let text = fs::read_to_string(&path).unwrap_or_default();
+    write_cvars_to(&config_path(dir), values)
+}
+
+/// Monitor the window opens on, as the engine stores it in `video.cfg`
+/// (`vid_display`, an SDL display index). Only for engines that support it.
+pub fn write_display(dir: &Path, display: u32) -> Result<(), String> {
+    fs::create_dir_all(dir.join("cstrike")).map_err(|e| e.to_string())?;
+    write_cvars_to(&dir.join("cstrike/video.cfg"), &[("vid_display", display.to_string())])
+}
+
+fn write_cvars_to(path: &Path, values: &[(&str, String)]) -> Result<(), String> {
+    let text = fs::read_to_string(path).unwrap_or_default();
     if path.is_file() {
-        // Safety net for every edit the launcher makes to the user's config.
-        fs::copy(&path, dir.join("cstrike/config.cfg.deagle.bak")).map_err(|e| e.to_string())?;
+        // Safety net for every edit the launcher makes to the user's configs.
+        let mut backup = path.as_os_str().to_owned();
+        backup.push(".deagle.bak");
+        fs::copy(path, PathBuf::from(backup)).map_err(|e| e.to_string())?;
     }
     let mut pending: Vec<&(&str, String)> = values.iter().collect();
 
@@ -186,7 +200,7 @@ pub fn write_cvars(dir: &Path, values: &[(&str, String)]) -> Result<(), String> 
 
     let mut out = lines.join("\n");
     out.push('\n');
-    fs::write(&path, out).map_err(|e| e.to_string())
+    fs::write(path, out).map_err(|e| e.to_string())
 }
 
 /// The config to read from: the install's own, or the shared data folder's
@@ -462,6 +476,22 @@ mod tests {
         fs::write(dir.join("cstrike/liblist.gam"), b"game \"Counter-Strike\"").unwrap();
         let status = check(&dir, None);
         assert!(status.valve && status.cstrike);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn writes_display_to_video_cfg() {
+        let dir = std::env::temp_dir().join(format!("cs16l-display-{}", std::process::id()));
+        fs::create_dir_all(dir.join("cstrike")).unwrap();
+        write_display(&dir, 1).unwrap();
+        let video = dir.join("cstrike/video.cfg");
+        assert_eq!(fs::read_to_string(&video).unwrap(), "vid_display \"1\"\n");
+
+        fs::write(&video, "// engine header\nwidth \"1920\"\nvid_display \"0\"\n").unwrap();
+        write_display(&dir, 2).unwrap();
+        assert_eq!(fs::read_to_string(&video).unwrap(), "// engine header\nwidth \"1920\"\nvid_display \"2\"\n");
+        let backup = fs::read_to_string(dir.join("cstrike/video.cfg.deagle.bak")).unwrap();
+        assert!(backup.contains("vid_display \"0\""));
         fs::remove_dir_all(&dir).unwrap();
     }
 

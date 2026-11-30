@@ -48,7 +48,7 @@ pub struct LaunchOptions {
     pub window_mode: WindowMode,
     pub width: Option<u32>,
     pub height: Option<u32>,
-    /// SDL display index; only passed if the engine supports `-display`.
+    /// SDL display index; written as `vid_display` if the engine supports it.
     pub display: Option<u32>,
     pub action: LaunchAction,
     pub extra_args: Option<String>,
@@ -98,7 +98,7 @@ impl GameState {
 
 /// Builds the engine command line. Kept separate from spawning so it can be
 /// unit-tested and so every user-provided value is validated in one place.
-pub fn build_args(opts: &LaunchOptions, supports_display: bool) -> Result<Vec<String>, String> {
+pub fn build_args(opts: &LaunchOptions) -> Result<Vec<String>, String> {
     let mut args: Vec<String> = vec!["-game".into(), "cstrike".into()];
 
     if let Some(data) = &opts.data_dir {
@@ -119,10 +119,6 @@ pub fn build_args(opts: &LaunchOptions, supports_display: bool) -> Result<Vec<St
 
     if let (Some(w), Some(h)) = (opts.width, opts.height) {
         args.extend(["-width".into(), w.to_string(), "-height".into(), h.to_string()]);
-    }
-
-    if let (Some(display), true) = (opts.display, supports_display) {
-        args.extend(["-display".into(), display.to_string()]);
     }
 
     if let Some(extra) = &opts.extra_args {
@@ -195,7 +191,11 @@ fn spawn(app: &AppHandle, opts: LaunchOptions) -> Result<(), String> {
         game::write_cvars(&dir, &[("hud_scale", format!("{scale}"))])?;
     }
 
-    let args = build_args(&opts, status.supports_display)?;
+    if let (Some(display), true) = (opts.display, status.supports_display) {
+        game::write_display(&dir, display)?;
+    }
+
+    let args = build_args(&opts)?;
 
     // Output goes to a file, not a pipe: if the launcher is closed while the
     // game runs, a pipe would break and the engine would die on its next print.
@@ -358,44 +358,45 @@ mod tests {
 
     #[test]
     fn menu_args() {
-        let args = build_args(&opts(LaunchAction::Menu), false).unwrap();
+        let args = build_args(&opts(LaunchAction::Menu)).unwrap();
         assert_eq!(args, ["-game", "cstrike", "-borderless"]);
     }
 
     #[test]
-    fn display_only_when_supported() {
-        let args = build_args(&opts(LaunchAction::Menu), true).unwrap();
-        assert_eq!(args, ["-game", "cstrike", "-borderless", "-display", "1"]);
+    fn display_is_not_a_command_line_flag() {
+        // The monitor goes to video.cfg (vid_display), see game::write_display.
+        let args = build_args(&opts(LaunchAction::Menu)).unwrap();
+        assert_eq!(args, ["-game", "cstrike", "-borderless"]);
     }
 
     #[test]
     fn connect_args_and_validation() {
-        let ok = build_args(&opts(LaunchAction::Connect { address: "1.2.3.4:27015".into() }), false).unwrap();
+        let ok = build_args(&opts(LaunchAction::Connect { address: "1.2.3.4:27015".into() })).unwrap();
         assert_eq!(&ok[3..], ["+connect", "1.2.3.4:27015"]);
-        assert!(build_args(&opts(LaunchAction::Connect { address: "1.2.3.4;quit".into() }), false).is_err());
+        assert!(build_args(&opts(LaunchAction::Connect { address: "1.2.3.4;quit".into() })).is_err());
     }
 
     #[test]
     fn rodir_requires_real_data_folder() {
         let mut o = opts(LaunchAction::Menu);
         o.data_dir = Some("/definitely/not/here".into());
-        assert!(build_args(&o, false).is_err());
+        assert!(build_args(&o).is_err());
 
         let data = std::env::temp_dir().join(format!("cs16l-rodir-{}", std::process::id()));
         std::fs::create_dir_all(data.join("valve")).unwrap();
         std::fs::create_dir_all(data.join("cstrike")).unwrap();
         o.data_dir = Some(data.display().to_string());
-        assert!(build_args(&o, false).is_err(), "empty folders are not game data");
+        assert!(build_args(&o).is_err(), "empty folders are not game data");
         std::fs::write(data.join("valve/liblist.gam"), b"").unwrap();
         std::fs::write(data.join("cstrike/liblist.gam"), b"").unwrap();
-        let args = build_args(&o, false).unwrap();
+        let args = build_args(&o).unwrap();
         assert_eq!(&args[..4], ["-game", "cstrike", "-rodir", data.to_str().unwrap()]);
         std::fs::remove_dir_all(&data).unwrap();
     }
 
     #[test]
     fn bots_args() {
-        let args = build_args(&opts(LaunchAction::Bots { map: "de_dust2".into(), count: 9 }), false).unwrap();
+        let args = build_args(&opts(LaunchAction::Bots { map: "de_dust2".into(), count: 9 })).unwrap();
         assert_eq!(
             &args[3..],
             ["-dll", "@yapb", "+maxplayers", "10", "+map", "de_dust2", "+yb_quota", "9"]
