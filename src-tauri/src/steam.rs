@@ -69,7 +69,7 @@ fn parse_manifest(text: &str) -> Option<Manifest> {
 }
 
 fn has_game_data(dir: &Path) -> bool {
-    dir.join("valve").is_dir() && dir.join("cstrike").is_dir()
+    crate::game::has_mod_data(&dir.join("valve")) && crate::game::has_mod_data(&dir.join("cstrike"))
 }
 
 pub fn detect() -> SteamStatus {

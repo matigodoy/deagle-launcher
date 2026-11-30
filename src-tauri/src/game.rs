@@ -53,8 +53,10 @@ pub fn check(dir: &Path, data_dir: Option<&Path>) -> GameDirStatus {
             .map(|m| m.permissions().mode() & 0o111 != 0)
             .unwrap_or(false);
     let quarantined = has_engine && has_quarantine(&engine);
-    let valve = dir.join("valve").is_dir() || shared_data;
-    let cstrike = dir.join("cstrike").is_dir() || shared_data;
+    // The folders alone are not enough: an engine/client install has valve/
+    // and cstrike/ with just libraries, and the engine needs the real game.
+    let valve = has_mod_data(&dir.join("valve")) || shared_data;
+    let cstrike = has_mod_data(&dir.join("cstrike")) || shared_data;
     // cs16-client = its libraries plus its resource pack (menu, HUD); without
     // extras.pk3 the game shows the wrong menu and crashes.
     let client = any_file(&dir.join("cstrike/cl_dlls"), &["client_arm64.dylib", "client.dylib"])
@@ -73,6 +75,11 @@ pub fn check(dir: &Path, data_dir: Option<&Path>) -> GameDirStatus {
         supports_display,
         ok: has_engine && executable && !quarantined && valve && cstrike && client,
     }
+}
+
+/// A game folder with its data (every GoldSrc mod has a `liblist.gam`).
+pub fn has_mod_data(mod_dir: &Path) -> bool {
+    mod_dir.join("liblist.gam").is_file() || mod_dir.join("gameinfo.txt").is_file()
 }
 
 /// Makes the engine executable and clears the Gatekeeper quarantine flag
@@ -444,6 +451,21 @@ mod tests {
     }
 
     #[test]
+    fn game_data_needs_more_than_the_folders() {
+        let dir = std::env::temp_dir().join(format!("cs16l-data-{}", std::process::id()));
+        // What the engine + cs16-client install ships: folders with libraries only.
+        fs::create_dir_all(dir.join("valve/cl_dlls")).unwrap();
+        fs::create_dir_all(dir.join("cstrike/cl_dlls")).unwrap();
+        let status = check(&dir, None);
+        assert!(!status.valve && !status.cstrike);
+        fs::write(dir.join("valve/liblist.gam"), b"game \"Half-Life\"").unwrap();
+        fs::write(dir.join("cstrike/liblist.gam"), b"game \"Counter-Strike\"").unwrap();
+        let status = check(&dir, None);
+        assert!(status.valve && status.cstrike);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn parses_cvar_lines() {
         assert_eq!(parse_cvar_line("name \"matiGOD\"", "name"), Some("matiGOD".into()));
         assert_eq!(parse_cvar_line("  name   \"a b\"", "name"), Some("a b".into()));
@@ -470,6 +492,8 @@ mod tests {
         let (install, data) = (root.join("install"), root.join("steam"));
         fs::create_dir_all(data.join("cstrike")).unwrap();
         fs::create_dir_all(data.join("valve")).unwrap();
+        fs::write(data.join("valve/liblist.gam"), b"").unwrap();
+        fs::write(data.join("cstrike/liblist.gam"), b"").unwrap();
         fs::write(config_path(&data), "bind \"w\" \"+forward\"\nname \"Player\"\n").unwrap();
 
         assert_eq!(config_base(&install, Some(&data)), data.as_path());
@@ -559,6 +583,8 @@ mod tests {
         fs::create_dir_all(data.join("cstrike")).unwrap();
         fs::create_dir_all(&install).unwrap();
         fs::write(data.join("valve/sound/common/launch_select2.wav"), b"RIFF").unwrap();
+        fs::write(data.join("valve/liblist.gam"), b"").unwrap();
+        fs::write(data.join("cstrike/liblist.gam"), b"").unwrap();
         assert!(read_sound(&install, None, "click").is_err());
         assert_eq!(read_sound(&install, Some(&data), "click").unwrap(), b"RIFF");
         fs::remove_dir_all(&root).unwrap();

@@ -385,6 +385,9 @@ mod tests {
         std::fs::create_dir_all(data.join("valve")).unwrap();
         std::fs::create_dir_all(data.join("cstrike")).unwrap();
         o.data_dir = Some(data.display().to_string());
+        assert!(build_args(&o, false).is_err(), "empty folders are not game data");
+        std::fs::write(data.join("valve/liblist.gam"), b"").unwrap();
+        std::fs::write(data.join("cstrike/liblist.gam"), b"").unwrap();
         let args = build_args(&o, false).unwrap();
         assert_eq!(&args[..4], ["-game", "cstrike", "-rodir", data.to_str().unwrap()]);
         std::fs::remove_dir_all(&data).unwrap();
