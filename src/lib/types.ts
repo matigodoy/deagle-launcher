@@ -116,6 +116,12 @@ export interface GameExited {
   logPath: string;
 }
 
+export interface GameLogSnapshot {
+  lines: string[];
+  /** The log file, or null before the first game. */
+  path: string | null;
+}
+
 export interface MonitorInfo {
   /** SDL display index the engine would use for this monitor. */
   index: number;

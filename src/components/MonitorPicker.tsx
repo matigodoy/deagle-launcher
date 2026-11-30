@@ -68,10 +68,16 @@ export function MonitorPicker({ monitors, selected, supported, onSelect }: Props
       </div>
 
       {!supported && monitors.length > 1 && (
-        <p className="text-xs text-warning">
-          Tu versión de Xash3D todavía no permite elegir monitor: el juego abre en la pantalla
-          principal. Tu elección queda guardada para cuando actualices el motor.
-        </p>
+        <div className="flex flex-col gap-1 text-xs">
+          <p className="text-warning">
+            Tu versión de Xash3D todavía no permite elegir monitor: el juego abre en la pantalla
+            principal. Tu elección queda guardada para cuando el motor lo soporte.
+          </p>
+          <p className="text-muted">
+            Mientras tanto: abrí el juego, deslizá tres dedos en el trackpad (Mission Control) y
+            arrastrá su ventana a la otra pantalla.
+          </p>
+        </div>
       )}
     </div>
   );

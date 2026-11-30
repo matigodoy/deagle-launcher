@@ -22,6 +22,7 @@ pub fn run() {
             commands::list_maps,
             commands::launch_game,
             commands::is_game_running,
+            commands::game_log,
             commands::game_sound,
             commands::query_servers,
             commands::query_players,

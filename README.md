@@ -93,6 +93,9 @@ Mientras jugás el launcher se minimiza y vuelve cuando cerrás el juego.
 ### Mira
 Armá tu mira con **vista previa en vivo**: color, opacidad, largo, separación, grosor, borde, punto, forma de T y cuánto se abre al disparar (mantené **Disparar** para verlo). También podés editar la mira clásica de CS y el **color del HUD**. **Guardar en el juego** la aplica la próxima vez que abras el juego.
 
+### Consola
+Lo que el motor va escribiendo, **en vivo** y con sus colores: avisos en amarillo, errores en rojo. Al abrir el launcher muestra la última partida, útil si el juego se cerró de golpe. Tiene buscador, filtro **Solo avisos y errores**, **Copiar** y **Ver archivo**. Es de solo lectura: los comandos se escriben en la consola del juego (tecla ~).
+
 ### Ajustes (⚙)
 
 <img src="docs/screenshots/ajustes.png" alt="Ajustes" width="280" align="right" />
@@ -107,10 +110,10 @@ Tema **Clásico** (estilo Steam 2004) o **Moderno**, modo de pantalla, resoluci�
 |---|---|
 | macOS dice que la app "no se puede abrir" | Clic derecho → **Abrir** (ver [Descargar e instalar](#descargar-e-instalar)). |
 | El HUD se ve muy chico | Ajustes → **Tamaño del HUD** → *Automático* o *Grande (2×)*. Pasa en pantallas Retina. |
-| El juego abre en la pantalla de la Mac y no en mi monitor | Por ahora el motor siempre abre en la pantalla principal. Podés cambiar la pantalla principal en Ajustes del Sistema → Pantallas (moviendo la barra de menú). |
+| El juego abre en la pantalla de la Mac y no en mi monitor | Por ahora el motor siempre abre en la pantalla principal. Con el juego abierto, deslizá tres dedos en el trackpad (Mission Control) y arrastrá su ventana al otro monitor. |
 | El juego se cierra solo a los pocos segundos | Revisá que **cs16-client** esté completo (Ajustes → **Cambiar instalación**) o reinstalá con *Instalar automáticamente*. Si sigue, copiá el error que muestra el launcher. |
 | No suenan los botones | Ajustes → **Sonidos clásicos**. Los sonidos salen de tu Counter-Strike de Steam. |
-| Quiero ver qué pasó en el juego | El registro está en `~/Library/Logs/com.mgodoy.deaglelauncher/game.log`. |
+| Quiero ver qué pasó en el juego | Pestaña **Consola**. El archivo está en `~/Library/Logs/com.mgodoy.deaglelauncher/game.log`. |
 
 ## Actualizar
 
@@ -180,9 +183,10 @@ src/                         Interfaz (React)
   App.tsx                    fases: cargando → configuración → principal; detección de Steam e instalación
   components/
     SetupScreen.tsx          asistente de primera vez (archivos del juego + motor y cliente)
-    MainScreen.tsx           pestañas Jugar / Servidores / Mira, lanzamiento y Discord
+    MainScreen.tsx           pestañas Jugar / Servidores / Mira / Consola, lanzamiento y Discord
     ServerBrowser.tsx        explorador de servidores, buscador, favoritos
     CrosshairEditor.tsx      editor de mira con vista previa
+    ConsoleView.tsx          consola del motor en vivo (solo lectura)
     SettingsDrawer.tsx       ajustes, actualizaciones, créditos
     Credits.tsx · TitleBar.tsx · MonitorPicker.tsx
   lib/
@@ -191,6 +195,7 @@ src/                         Interfaz (React)
     servers.ts               listas de servidores (Argentina, Internet) y utilidades
     crosshair.ts             modelo y geometría de la mira (réplica de cs16-client)
     updates.ts               chequeo de versiones contra GitHub
+    console.ts               salida del motor (store, colores ANSI)
     sfx.ts · wav.ts          sonidos de la interfaz (decodificador WAV propio)
     presence.ts              texto de Discord Rich Presence
   themes/skins.css           tema clásico (estilo Steam 2004) sobre las clases de HeroUI
@@ -198,7 +203,7 @@ src/                         Interfaz (React)
 src-tauri/src/               App nativa (Rust)
   commands.rs                comandos que la interfaz llama con invoke()
   game.rs                    chequeo de la instalación, config.cfg (cvars), sonidos, versiones
-  launch.rs                  argumentos del motor, lanzar xash3d, evento al cerrar
+  launch.rs                  argumentos del motor, lanzar xash3d, salida en vivo, evento al cerrar
   installer.rs               descarga + verificación SHA-256 + instalación del motor y cliente
   steam.rs                   detección de Steam y Counter-Strike (app 10)
   a2s.rs                     consultas A2S a los servidores (info y jugadores)

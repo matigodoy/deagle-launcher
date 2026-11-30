@@ -10,13 +10,14 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { availableMonitors, getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Store } from "@tauri-apps/plugin-store";
 import packageJson from "../../package.json";
 import {
   DEFAULT_SETTINGS,
   type GameDirStatus,
   type GameExited,
+  type GameLogSnapshot,
   type InstalledVersions,
   type InstallManifest,
   type InstallProgress,
@@ -60,6 +61,12 @@ export interface Platform {
   launchGame(options: LaunchOptions): Promise<void>;
   isGameRunning(): Promise<boolean>;
   onGameExited(handler: (e: GameExited) => void): Promise<() => void>;
+  /** The current (or last) session's engine output. */
+  gameLog(): Promise<GameLogSnapshot>;
+  /** New engine output lines while the game runs. */
+  onGameLog(handler: (lines: string[]) => void): Promise<() => void>;
+  /** Shows a file in Finder. */
+  revealPath(path: string): Promise<void>;
   /** Raw WAV bytes of a UI sound from the user's game folder, or null. */
   gameSound(gameDir: string, dataDir: string | null, name: string): Promise<ArrayBuffer | null>;
   /** Live A2S info for each server, in the same order. */
@@ -165,6 +172,9 @@ const tauriPlatform: Platform = {
   isGameRunning: () => invoke("is_game_running"),
 
   onGameExited: (handler) => listen<GameExited>("game-exited", (e) => handler(e.payload)),
+  gameLog: () => invoke("game_log"),
+  onGameLog: (handler) => listen<{ lines: string[] }>("game-log", (e) => handler(e.payload.lines)),
+  revealPath: (path) => revealItemInDir(path),
 
   async gameSound(gameDir, dataDir, name) {
     try {
@@ -202,6 +212,20 @@ const tauriPlatform: Platform = {
 
 const MOCK_DIR = "/Users/demo/Downloads/xash3d-fwgs-apple-arm64";
 const mockListeners = new Set<(e: GameExited) => void>();
+const mockLogListeners = new Set<(lines: string[]) => void>();
+const MOCK_LOG_PATH = "/Users/demo/Library/Logs/com.mgodoy.deaglelauncher/game.log";
+/** What the engine prints while starting, with its ANSI colours. */
+const MOCK_ENGINE_OUTPUT = [
+  "\x1b[0m[15:11:17] Xash3D FWGS (build 4045, bc1b451-master, apple-arm64)",
+  "\x1b[0m[15:11:17] Program args: ./xash3d -game cstrike -borderless",
+  "\x1b[0m[15:11:17] Adding directory: cstrike/",
+  "\x1b[0m[15:11:17] VID_SetScreenResolution: Setting video mode to 1512x982 borderless",
+  "\x1b[0m[15:11:17] Window display index: \x1b[1;32m0\x1b[0m",
+  "\x1b[0m[15:11:18] \x1b[1;33mWarning: \x1b[0mFS_LoadImage: couldn't load \"gfx/vgui/fonts/640_Arial\"",
+  "\x1b[0m[15:11:18] Loading cstrike/cl_dlls/client_arm64.dylib",
+  "\x1b[0m[15:11:18] \x1b[1;31mError: \x1b[0mCould not load sound/misc/talk.wav",
+  "\x1b[0m[15:11:19] Connecting to 203.0.113.10:27015...",
+];
 let mockRunning = false;
 let mockOfficial: OfficialInstall | null = null;
 let mockPrevious: InstallManifest | null = null;
@@ -372,6 +396,9 @@ const mockPlatform: Platform = {
   async launchGame() {
     if (mockRunning) throw "El juego ya está abierto";
     mockRunning = true;
+    MOCK_ENGINE_OUTPUT.forEach((line, i) =>
+      setTimeout(() => mockLogListeners.forEach((h) => h([line])), 150 * (i + 1)),
+    );
     const crash = new URLSearchParams(location.search).has("crash");
     setTimeout(() => {
       mockRunning = false;
@@ -380,7 +407,7 @@ const mockPlatform: Platform = {
             code: null,
             success: false,
             log: ["Xash3D FWGS (build 4045)", "Loading cstrike/cl_dlls/client_arm64.dylib", "Segmentation fault"],
-            logPath: "~/Library/Logs/com.mgodoy.deaglelauncher/game.log",
+            logPath: MOCK_LOG_PATH,
           }
         : { code: 0, success: true, log: [], logPath: "" };
       mockListeners.forEach((h) => h(event));
@@ -388,6 +415,15 @@ const mockPlatform: Platform = {
   },
 
   isGameRunning: async () => mockRunning,
+
+  gameLog: async () => ({ lines: [], path: null }),
+  async onGameLog(handler) {
+    mockLogListeners.add(handler);
+    return () => mockLogListeners.delete(handler);
+  },
+  revealPath: async (path) => {
+    console.info("[mock] reveal", path);
+  },
 
   async onGameExited(handler) {
     mockListeners.add(handler);

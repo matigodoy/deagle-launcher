@@ -3,14 +3,23 @@
 use crate::game;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Number of log lines sent to the UI when the game exits.
 const LOG_TAIL_LINES: usize = 80;
+/// Lines of the last session's log shown when the console opens.
+pub const CONSOLE_HISTORY_LINES: usize = 5000;
+/// How often the console follows the log file while the game runs.
+const FOLLOW_INTERVAL: Duration = Duration::from_millis(150);
+/// A single "line" longer than this is flushed as is (the engine never prints that much at once).
+const MAX_LINE_BYTES: usize = 64 * 1024;
 const MAX_PLAYERS: u32 = 32;
 
 #[derive(Debug, Deserialize, Clone, Copy)]
@@ -60,6 +69,20 @@ pub struct GameExited {
     pub success: bool,
     pub log: Vec<String>,
     pub log_path: String,
+}
+
+/// New lines of the engine's output, sent to the console while the game runs.
+#[derive(Debug, Serialize, Clone)]
+pub struct GameLog {
+    pub lines: Vec<String>,
+}
+
+/// The current (or last) session's log, for a console opened later.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameLogSnapshot {
+    pub lines: Vec<String>,
+    pub path: Option<String>,
 }
 
 #[derive(Default)]
@@ -190,8 +213,16 @@ fn spawn(app: &AppHandle, opts: LaunchOptions) -> Result<(), String> {
         .map_err(|e| format!("No se pudo iniciar xash3d: {e}"))?;
 
     let app = app.clone();
+    let done = Arc::new(AtomicBool::new(false));
+    let follower = {
+        let (app, path, done) = (app.clone(), log_path.clone(), done.clone());
+        thread::spawn(move || follow_log(&app, &path, &done))
+    };
     thread::spawn(move || {
         let exit = child.wait();
+        // Let the console receive the last lines before it hears the game exited.
+        done.store(true, Ordering::Release);
+        let _ = follower.join();
         let (code, success) = match &exit {
             Ok(s) => (s.code(), s.success()),
             Err(_) => (None, false),
@@ -211,6 +242,70 @@ fn spawn(app: &AppHandle, opts: LaunchOptions) -> Result<(), String> {
     Ok(())
 }
 
+/// Sends the engine's output to the console as it is written to the log file.
+/// The game writes to a file (see `spawn`), so this just reads what is new.
+fn follow_log(app: &AppHandle, path: &Path, done: &AtomicBool) {
+    let Ok(mut file) = File::open(path) else { return };
+    let mut offset = 0u64;
+    let mut pending = Vec::new();
+    let mut chunk = Vec::new();
+    loop {
+        // Checked before reading so the read after the game exits is the last one.
+        let finished = done.load(Ordering::Acquire);
+        chunk.clear();
+        if file.seek(SeekFrom::Start(offset)).is_ok() {
+            if let Ok(n) = (&mut file).take(1024 * 1024).read_to_end(&mut chunk) {
+                offset += n as u64;
+            }
+        }
+        let mut lines = split_lines(&mut pending, &chunk);
+        if finished && !pending.is_empty() {
+            lines.push(String::from_utf8_lossy(&std::mem::take(&mut pending)).into_owned());
+        }
+        if !lines.is_empty() {
+            let _ = app.emit("game-log", GameLog { lines });
+        }
+        if finished {
+            return;
+        }
+        if chunk.is_empty() {
+            thread::sleep(FOLLOW_INTERVAL);
+        }
+    }
+}
+
+/// Appends `chunk` to `pending` and takes out every complete line (without
+/// `\n` or `\r`). Bytes after the last newline stay in `pending`.
+fn split_lines(pending: &mut Vec<u8>, chunk: &[u8]) -> Vec<String> {
+    pending.extend_from_slice(chunk);
+    let mut lines = Vec::new();
+    let mut start = 0;
+    for (i, &b) in pending.iter().enumerate() {
+        if b == b'\n' {
+            let line = &pending[start..i];
+            let line = line.strip_suffix(b"\r").unwrap_or(line);
+            lines.push(String::from_utf8_lossy(line).into_owned());
+            start = i + 1;
+        }
+    }
+    pending.drain(..start);
+    if pending.len() > MAX_LINE_BYTES {
+        lines.push(String::from_utf8_lossy(&std::mem::take(pending)).into_owned());
+    }
+    lines
+}
+
+/// The last lines of the current or previous session's log.
+pub fn snapshot(app: &AppHandle) -> GameLogSnapshot {
+    match log_file_path(app) {
+        Ok(path) if path.exists() => GameLogSnapshot {
+            lines: tail(&path, CONSOLE_HISTORY_LINES),
+            path: Some(path.display().to_string()),
+        },
+        _ => GameLogSnapshot { lines: Vec::new(), path: None },
+    }
+}
+
 fn log_file_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -227,6 +322,24 @@ fn tail(path: &Path, lines: usize) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_lines_keeps_partial_line_for_later() {
+        let mut pending = Vec::new();
+        assert_eq!(split_lines(&mut pending, b"uno\r\ndos\ntr"), ["uno", "dos"]);
+        assert_eq!(pending, b"tr");
+        assert!(split_lines(&mut pending, b"es").is_empty());
+        assert_eq!(split_lines(&mut pending, b"\n"), ["tres"]);
+        assert!(pending.is_empty());
+    }
+
+    #[test]
+    fn split_lines_flushes_runaway_line() {
+        let mut pending = Vec::new();
+        let long = vec![b'a'; MAX_LINE_BYTES + 1];
+        assert_eq!(split_lines(&mut pending, &long).len(), 1);
+        assert!(pending.is_empty());
+    }
 
     fn opts(action: LaunchAction) -> LaunchOptions {
         LaunchOptions {

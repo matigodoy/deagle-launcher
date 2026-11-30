@@ -22,3 +22,76 @@ body {
   -webkit-user-select: none;
   overflow: hidden;
 }
+
+/* Engine console: dark terminal in both skins, ANSI colours from the engine. */
+.console-view {
+  --console-bg: oklch(0.16 0.01 120);
+  --console-text: oklch(0.86 0.02 110);
+  background: var(--console-bg);
+  color: var(--console-text);
+  font-family: ui-monospace, Menlo, Monaco, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  cursor: text;
+}
+
+[data-skin="classic"] .console-view {
+  background: var(--console-bg);
+}
+
+.console-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 0 4px;
+  border-radius: 2px;
+}
+
+.console-line[data-level="error"] {
+  background: oklch(0.55 0.2 25 / 0.14);
+}
+
+.console-line[data-level="warning"] {
+  background: oklch(0.8 0.15 85 / 0.08);
+}
+
+.console-line [data-bold] {
+  font-weight: 700;
+}
+
+.console-line [data-color="black"] { color: oklch(0.55 0 0); }
+.console-line [data-color="red"] { color: oklch(0.7 0.19 25); }
+.console-line [data-color="green"] { color: oklch(0.8 0.18 140); }
+.console-line [data-color="yellow"] { color: oklch(0.86 0.16 90); }
+.console-line [data-color="blue"] { color: oklch(0.72 0.13 250); }
+.console-line [data-color="magenta"] { color: oklch(0.74 0.16 330); }
+.console-line [data-color="cyan"] { color: oklch(0.8 0.11 200); }
+.console-line [data-color="white"] { color: oklch(0.96 0 0); }
+
+.console-empty {
+  padding: 4px;
+  color: oklch(0.6 0.01 110);
+}
+
+/* "Game running" dot on the Consola tab. */
+.live-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 9999px;
+  background: oklch(0.75 0.18 145);
+  vertical-align: middle;
+  animation: live-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot {
+    animation: none;
+  }
+}

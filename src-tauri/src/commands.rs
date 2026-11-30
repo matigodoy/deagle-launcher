@@ -37,6 +37,12 @@ pub fn launch_game(app: AppHandle, options: LaunchOptions) -> Result<(), String>
     launch::launch(&app, options)
 }
 
+/// The current (or last) session's engine output, for the console.
+#[tauri::command]
+pub fn game_log(app: AppHandle) -> launch::GameLogSnapshot {
+    launch::snapshot(&app)
+}
+
 #[tauri::command]
 pub fn is_game_running(state: State<'_, GameState>) -> bool {
     state.is_running()

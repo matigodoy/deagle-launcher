@@ -30,6 +30,9 @@ interface Loaded {
   gain: number;
 }
 
+/** How long a stuck `resume()` may take before the context is replaced. */
+const RESUME_TIMEOUT_MS = 400;
+
 let ctx: AudioContext | null = null;
 let gameDir: string | null = null;
 let dataDir: string | null = null;
@@ -40,6 +43,36 @@ let cache = new Map<SoundName, Promise<Loaded | null>>();
 function context(): AudioContext {
   ctx ??= new AudioContext();
   return ctx;
+}
+
+/**
+ * Drops the audio context so the next sound gets a fresh one. Decoded
+ * buffers are not tied to a context, so the cache stays valid.
+ */
+function resetContext() {
+  const old = ctx;
+  ctx = null;
+  old?.close().catch(() => {});
+}
+
+/**
+ * A context that is actually playing. WebKit can leave it "suspended" or
+ * "interrupted" (window minimized while playing, Mac asleep, audio output
+ * changed), and `resume()` sometimes never settles; in that case the context
+ * is replaced instead of leaving every later sound silent.
+ */
+async function runningContext(): Promise<AudioContext> {
+  const audio = context();
+  if (audio.state === "running") return audio;
+  const resumed = await Promise.race([
+    audio.resume().then(() => true, () => false),
+    new Promise<boolean>((r) => setTimeout(() => r(false), RESUME_TIMEOUT_MS)),
+  ]);
+  if (resumed && (audio.state as string) === "running") return audio;
+  resetContext();
+  const fresh = context();
+  if (fresh.state !== "running") await fresh.resume().catch(() => {});
+  return fresh;
 }
 
 async function load(name: SoundName): Promise<Loaded | null> {
@@ -63,8 +96,14 @@ async function load(name: SoundName): Promise<Loaded | null> {
 function get(name: SoundName) {
   let entry = cache.get(name);
   if (!entry) {
-    entry = load(name).catch(() => null);
-    cache.set(name, entry);
+    const loading = load(name).catch(() => null);
+    entry = loading;
+    cache.set(name, loading);
+    // A failed load (e.g. the folder was being updated) is retried next time
+    // instead of muting that sound until the launcher restarts.
+    loading.then((loaded) => {
+      if (!loaded && cache.get(name) === loading) cache.delete(name);
+    });
   }
   return entry;
 }
@@ -83,10 +122,10 @@ export const sfx = {
 
   async play(name: SoundName) {
     if (!enabled || volume === 0 || !gameDir) return;
-    const loaded = await get(name);
+    // Start waking the context while still inside the click (user gesture).
+    const ready = runningContext();
+    const [loaded, audio] = await Promise.all([get(name), ready]);
     if (!loaded) return;
-    const audio = context();
-    if (audio.state === "suspended") await audio.resume();
 
     const source = audio.createBufferSource();
     source.buffer = loaded.buffer;
@@ -94,6 +133,11 @@ export const sfx = {
     gain.gain.value = loaded.gain * volume;
     source.connect(gain).connect(audio.destination);
     source.start();
+  },
+
+  /** Call when the audio situation may have changed (e.g. the game closed). */
+  refresh() {
+    if (ctx && ctx.state !== "running") resetContext();
   },
 };
 
@@ -121,3 +165,14 @@ export function installClickSounds(): () => void {
   document.addEventListener("click", onClick, true);
   return () => document.removeEventListener("click", onClick, true);
 }
+
+// A new audio output (headphones, a monitor's speakers) can leave the old
+// context playing into nothing: start over with a fresh one.
+try {
+  navigator.mediaDevices?.addEventListener?.("devicechange", () => resetContext());
+} catch {
+  /* not available in this webview */
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") sfx.refresh();
+});

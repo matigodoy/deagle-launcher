@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Input, Label, ListBox, Select, Spinner, Tabs, TextField } from "@heroui/react";
 import type { Key } from "@heroui/react";
-import { ArrowRightToSquare, Copy, Gear, Persons, Play, Shuffle } from "@gravity-ui/icons";
+import { ArrowRightToSquare, Copy, Gear, Persons, Play, Shuffle, Terminal } from "@gravity-ui/icons";
+import { ConsoleView } from "./ConsoleView";
 import { CrosshairEditor } from "./CrosshairEditor";
 import { Credits } from "./Credits";
 import { MonitorPicker } from "./MonitorPicker";
@@ -12,6 +13,7 @@ import { cleanName } from "../lib/servers";
 import { checkUpdates, type UpdateReport } from "../lib/updates";
 import { presenceFor, type Session } from "../lib/presence";
 import { sfx } from "../lib/sfx";
+import { gameConsole, plainText } from "../lib/console";
 import type {
   GameDirStatus,
   GameExited,
@@ -41,7 +43,7 @@ interface Props {
   onChangeGameDir: () => void;
 }
 
-type Section = "play" | "servers" | "crosshair";
+type Section = "play" | "servers" | "crosshair" | "console";
 
 const SERVER_INFO_REFRESH_MS = 30_000;
 
@@ -178,6 +180,8 @@ export function MainScreen({
   useEffect(() => {
     const unlisten = platform.onGameExited((e) => {
       setRunning(false);
+      gameConsole.setPath(e.logPath);
+      sfx.refresh();
       platform.restore();
       setSession(null);
       platform.readPlayerName(gameDir, settings.dataDir).then((n) => n && setName(n));
@@ -244,6 +248,8 @@ export function MainScreen({
       dataDir: settings.dataDir ?? undefined,
       hudScale: hudScaleFor(settings, gameMonitor),
     };
+    const previousOutput = gameConsole.get();
+    gameConsole.newSession();
     try {
       await platform.launchGame(options);
       setRunning(true);
@@ -251,6 +257,7 @@ export function MainScreen({
       if (action.kind === "connect") onChange({ lastServer: action.address });
       if (settings.minimizeOnLaunch) platform.minimize();
     } catch (e) {
+      gameConsole.restore(previousOutput);
       setError(String(e));
       sfx.play("deny");
     }
@@ -299,6 +306,11 @@ export function MainScreen({
             </Tabs.Tab>
             <Tabs.Tab id="crosshair">
               Mira
+              <Tabs.Indicator />
+            </Tabs.Tab>
+            <Tabs.Tab id="console">
+              Consola
+              {running && <span className="live-dot" aria-label="(en vivo)" />}
               <Tabs.Indicator />
             </Tabs.Tab>
           </Tabs.List>
@@ -461,6 +473,10 @@ export function MainScreen({
         <Tabs.Panel id="crosshair" className="min-h-0 flex-1 px-6 pt-4 pb-4">
           <CrosshairEditor gameDir={gameDir} dataDir={settings.dataDir} running={running} />
         </Tabs.Panel>
+
+        <Tabs.Panel id="console" className="min-h-0 flex-1 px-6 pt-4 pb-4">
+          <ConsoleView running={running} />
+        </Tabs.Panel>
       </Tabs>
 
       {(running || error || crash) && (
@@ -491,17 +507,22 @@ export function MainScreen({
                   El juego se cerró con un error{crash.code !== null ? ` (código ${crash.code})` : ""}
                 </Alert.Title>
                 <pre className="log-box mt-2 max-h-32 overflow-auto rounded-md bg-background/60 p-2 font-mono text-[11px] leading-snug whitespace-pre-wrap select-text">
-                  {crash.log.slice(-20).join("\n") || "Sin salida en el log."}
+                  {crash.log.slice(-20).map(plainText).join("\n") || "Sin salida en el log."}
                 </pre>
-                <Button
-                  className="mt-2"
-                  size="sm"
-                  variant="secondary"
-                  onPress={() => navigator.clipboard.writeText(crash.log.join("\n"))}
-                >
-                  <Copy />
-                  Copiar log
-                </Button>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onPress={() => navigator.clipboard.writeText(crash.log.map(plainText).join("\n"))}
+                  >
+                    <Copy />
+                    Copiar log
+                  </Button>
+                  <Button size="sm" variant="secondary" onPress={() => setSection("console")}>
+                    <Terminal />
+                    Ver en la consola
+                  </Button>
+                </div>
               </Alert.Content>
             </Alert>
           )}

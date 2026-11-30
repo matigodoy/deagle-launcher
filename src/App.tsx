@@ -5,6 +5,7 @@ import { SetupScreen } from "./components/SetupScreen";
 import { TitleBar } from "./components/TitleBar";
 import { platform } from "./lib/platform";
 import { installClickSounds, sfx } from "./lib/sfx";
+import { gameConsole } from "./lib/console";
 import type { GameDirStatus, InstallManifest, InstallProgress, OfficialInstall, Settings, SteamStatus } from "./lib/types";
 
 type Phase = "loading" | "setup" | "main";
@@ -71,6 +72,9 @@ function Screens() {
   }, [settings?.skin]);
 
   useEffect(() => installClickSounds(), []);
+  useEffect(() => {
+    gameConsole.start().catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!settings) return;
