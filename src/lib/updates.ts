@@ -8,7 +8,7 @@ import type { OfficialInstall } from "./types";
 
 const API = "https://api.github.com";
 
-const LAUNCHER_REPO = "mgodoyeclipta/deagle-launcher";
+const LAUNCHER_REPO = "matigodoy/deagle-launcher";
 const ENGINE_REPO = "FWGS/xash3d-fwgs";
 const CLIENT_REPO = "Velaron/cs16-client";
 

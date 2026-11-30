@@ -14,7 +14,7 @@ const AUTHOR = {
     "Espero que con este launcher puedas volver a jugar eso que tanto amabas de chico, nos vemos en d2 :)",
   portfolio: "https://www.matigodoy.com.ar/",
   linkedin: "https://www.linkedin.com/in/matigodoy/",
-  repo: "https://github.com/mgodoyeclipta/deagle-launcher",
+  repo: "https://github.com/matigodoy/deagle-launcher",
 };
 
 /** Open-source projects the launcher runs on top of. */

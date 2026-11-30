@@ -15,7 +15,7 @@ export interface CuratedServer {
 
 /** Community list in this repo; fetched fresh so new servers don't need a release. */
 const ARGENTINA_URL =
-  "https://raw.githubusercontent.com/mgodoyeclipta/deagle-launcher/main/servers/argentina.json";
+  "https://raw.githubusercontent.com/matigodoy/deagle-launcher/main/servers/argentina.json";
 
 /** Public list the Xash3D FWGS engine itself uses for its server browser. */
 const XASH_LIST_URL = "https://xash.su/server-list/v1/servers/cstrike";

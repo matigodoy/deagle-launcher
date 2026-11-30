@@ -9,7 +9,7 @@
   <a href="https://github.com/FWGS/xash3d-fwgs">Xash3D FWGS</a> y
   <a href="https://github.com/Velaron/cs16-client">cs16-client</a>.
   <br />
-  <a href="https://github.com/mgodoyeclipta/deagle-launcher/releases/latest"><b>⬇ Descargar la última versión</b></a>
+  <a href="https://github.com/matigodoy/deagle-launcher/releases/latest"><b>⬇ Descargar la última versión</b></a>
 </p>
 
 Instalás, elegís tu nombre y jugás: el launcher prepara el motor por vos, usa tu Counter-Strike de Steam, te muestra los servidores argentinos en vivo y te deja armar tu mira antes de entrar.
@@ -41,7 +41,7 @@ Nada más: el motor y el cliente los instala el launcher.
 
 ## Descargar e instalar
 
-1. Entrá a la [**última release**](https://github.com/mgodoyeclipta/deagle-launcher/releases/latest) y bajá el archivo `Deagle.Launcher_<versión>_aarch64.dmg` (sección *Assets*).
+1. Entrá a la [**última release**](https://github.com/matigodoy/deagle-launcher/releases/latest) y bajá el archivo `Deagle.Launcher_<versión>_aarch64.dmg` (sección *Assets*).
 2. Abrí el `.dmg` y arrastrá **Deagle Launcher** a **Aplicaciones**.
 3. **La primera vez macOS la va a bloquear**, porque la app no está firmada con una cuenta paga de Apple Developer. Para abrirla:
    - hacé **clic derecho sobre la app → Abrir → Abrir**, o
@@ -146,7 +146,7 @@ Tu Counter-Strike de Steam no se toca.
 Requisitos: [Rust](https://rustup.rs/) (stable), Node 20+ y las Xcode Command Line Tools.
 
 ```bash
-git clone https://github.com/mgodoyeclipta/deagle-launcher.git
+git clone https://github.com/matigodoy/deagle-launcher.git
 cd deagle-launcher
 npm install
 npm run tauri dev      # app nativa con recarga en caliente

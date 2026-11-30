@@ -16,7 +16,7 @@ pub const CLIENT_ID: &str = "";
 
 /// Asset key of the large image uploaded under Rich Presence → Art Assets.
 const LARGE_IMAGE: &str = "logo";
-const REPO_URL: &str = "https://github.com/mgodoyeclipta/deagle-launcher";
+const REPO_URL: &str = "https://github.com/matigodoy/deagle-launcher";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
