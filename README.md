@@ -33,12 +33,24 @@ Instalás, elegís el juego y jugás: el launcher prepara el motor por vos, usa 
 
 # Para jugadores
 
+## Juegos
+
+| | Counter-Strike 1.6 | Half-Life |
+|---|---|---|
+| **Necesitás** | Counter-Strike instalado en Steam | Half-Life instalado en Steam |
+| **Solo** | Práctica con bots | La campaña, el Entrenamiento y tus partidas guardadas |
+| **En línea** | Servidores en vivo: Argentina, Internet, historial y favoritos | Servidores en vivo: Internet, historial y favoritos |
+| **Además** | Editor de mira y color del HUD | Dificultad de la campaña |
+| **El launcher instala** | Xash3D FWGS y cs16-client | Xash3D FWGS (ya trae las librerías de Half-Life) |
+
+Cada juego guarda su nombre de jugador, su historial y sus favoritos por separado. Las expansiones y los mods (Opposing Force, Blue Shift y demás) todavía no están.
+
 ## Qué necesitás
 
 - Una Mac con **Apple Silicon** (M1 o posterior) y **macOS 11** o superior.
 - **Counter-Strike** ([tienda](https://store.steampowered.com/app/10/CounterStrike/)) o **Half-Life** ([tienda](https://store.steampowered.com/app/70/HalfLife/)) **en Steam**, instalado. Con uno alcanza; con los dos, elegís cuál jugar. Deagle Launcher **no incluye ni descarga los juegos**: usa tu copia.
 
-Nada más: el motor y el cliente los instala el launcher.
+Nada más: el motor y cs16-client (el cliente de Counter-Strike) los instala el launcher.
 
 ## Descargar e instalar
 
@@ -67,7 +79,7 @@ El launcher te guía en dos pasos:
 1. **Archivos del juego.** Busca tu Counter-Strike y tu Half-Life en Steam y los usa directamente, sin copiar nada.
    - Si tenés Steam pero ninguno instalado, los botones **Instalar Counter-Strike** / **Instalar Half-Life** abren la instalación; el launcher se da cuenta solo cuando termina.
    - Si tenés los archivos en otra carpeta (con `valve/` y, para Counter-Strike, `cstrike/`), elegila con *"Tengo los archivos en otra carpeta"*.
-2. **Motor y cliente.** Tocá **Instalar automáticamente (≈21 MB)**. Baja Xash3D FWGS y cs16-client de sus páginas oficiales, verifica que los archivos no estén alterados y los instala.
+2. **Motor y cliente.** Tocá **Instalar automáticamente (≈21 MB)**. Baja Xash3D FWGS y cs16-client de sus páginas oficiales, verifica que los archivos no estén alterados y los instala. Con eso alcanza para los dos juegos: el motor ya trae lo que necesita Half-Life y cs16-client es el cliente de Counter-Strike.
 
 Listo: **Ir al launcher**.
 
@@ -125,7 +137,7 @@ Tema **Clásico** (estilo Steam 2004) o **Moderno**, modo de pantalla, resoluci�
 | macOS dice que la app "no se puede abrir" | Clic derecho → **Abrir** (ver [Descargar e instalar](#descargar-e-instalar)). |
 | El HUD se ve muy chico | Ajustes → **Tamaño del HUD** → *Automático* o *Grande (2×)*. Pasa en pantallas Retina. |
 | El juego abre en la pantalla de la Mac y no en mi monitor | Por ahora el motor siempre abre en la pantalla principal. Con el juego abierto, deslizá tres dedos en el trackpad (Mission Control) y arrastrá su ventana al otro monitor. |
-| El juego se cierra solo a los pocos segundos | Revisá que **cs16-client** esté completo (Ajustes → **Cambiar instalación**) o reinstalá con *Instalar automáticamente*. Si sigue, copiá el error que muestra el launcher. |
+| Counter-Strike se cierra solo a los pocos segundos | Revisá que **cs16-client** esté completo (Ajustes → **Cambiar instalación**) o reinstalá con *Instalar automáticamente*. Si sigue, copiá el error que muestra el launcher. |
 | No suenan los botones | Ajustes → **Sonidos clásicos**. Los sonidos (y los íconos de la lista de juegos) salen de tu copia de Steam. |
 | Half-Life dice *No disponible* | Faltan las librerías de Half-Life del motor: vienen con *Instalar automáticamente*. En una carpeta propia de Xash3D tienen que estar `valve/dlls` y `valve/cl_dlls`. |
 | No aparece **Continuar** en Half-Life | Todavía no guardaste ninguna partida con este motor. Las de Steam no se comparten. |
@@ -294,6 +306,7 @@ Para que el proyecto pueda seguir público, hay límites que **no se cruzan**:
 ## Ideas y pendientes
 
 - Elegir monitor: depende de [FWGS PR #2848](https://github.com/FWGS/xash3d-fwgs/pull/2848) (cvar `vid_display` en `video.cfg`). El launcher ya lo detecta y escribe `vid_display` antes de abrir el juego.
+- Más juegos del motor: expansiones y mods de Half-Life (Opposing Force, Blue Shift…). Cada juego se define en [`games.ts`](src/lib/games.ts) y en el enum `Game` de [`game.rs`](src-tauri/src/game.rs).
 - Discord Rich Presence: el código está, falta el ID de la aplicación de Discord en [`discord.rs`](src-tauri/src/discord.rs).
 - Firmar y notarizar la app con Apple Developer.
 
