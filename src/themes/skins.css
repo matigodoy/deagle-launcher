@@ -201,6 +201,188 @@
 }
 
 /* ------------------------------------------------------------------------ */
+/* Game list, status bar, play tab (modern defaults)                        */
+/* ------------------------------------------------------------------------ */
+
+.game-list {
+  --state-col: 112px;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 12px 16px 10px;
+}
+
+.game-list__head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.game-list__head span:last-child {
+  width: var(--state-col);
+}
+
+.game-list__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.game-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--foreground);
+}
+
+.game-row:hover {
+  background: var(--default);
+}
+
+.game-row[data-selected] {
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
+}
+
+.game-row__icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+
+.game-row__icon--text {
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  background: var(--default);
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.game-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.game-row__state {
+  width: var(--state-col);
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.game-row[data-running] .game-row__state {
+  color: var(--success);
+}
+
+.game-row[data-unavailable] .game-row__name,
+.game-row[data-unavailable] .game-row__icon {
+  opacity: 0.55;
+}
+
+.status-bar {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 6px 12px 8px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.status-bar__cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.status-bar__cell--main {
+  flex: 1;
+}
+
+.status-bar__spinner {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+}
+
+/* A field with its label on the left, the way the old Valve dialogs laid out forms. */
+.form-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.form-row > .label {
+  flex-shrink: 0;
+  width: 84px;
+}
+
+.form-row > .input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Home lists: the player's servers, the saved games. */
+.home-list {
+  min-height: 88px;
+}
+
+.home-link {
+  color: var(--muted);
+}
+
+.home-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.save-shot {
+  width: 48px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.save-shot--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--default);
+  color: var(--muted);
+}
+
+.skill-select .select__trigger {
+  height: 100%;
+  min-height: 0;
+}
+
+/* ------------------------------------------------------------------------ */
 /* Classic skin                                                             */
 /* ------------------------------------------------------------------------ */
 
@@ -407,6 +589,10 @@
 }
 
 /* Fields and dropdowns ---------------------------------------------------- */
+
+[data-skin="classic"] .select__trigger {
+  align-items: center;
+}
 
 [data-skin="classic"] .input,
 [data-skin="classic"] .select__trigger {
@@ -826,4 +1012,161 @@
 
 [data-skin="classic"] .credits__logo {
   cursor: default;
+}
+
+/* Game list → the 2004 Steam "My games" list: header cells and a sunken list. */
+
+[data-skin="classic"] .game-list {
+  --state-col: 104px;
+  gap: 0;
+  padding: 6px 8px 10px;
+}
+
+[data-skin="classic"] .game-list__head {
+  padding: 0;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--c-text);
+}
+
+[data-skin="classic"] .game-list__head span {
+  padding: 2px 7px;
+  background: var(--c-bg);
+  border: 1px solid;
+  border-color: var(--c-light) var(--c-dark) var(--c-dark) var(--c-light);
+}
+
+[data-skin="classic"] .game-list__head span:first-child {
+  flex: 1;
+}
+
+[data-skin="classic"] .game-list__head span:last-child {
+  box-sizing: content-box;
+  width: var(--state-col);
+}
+
+[data-skin="classic"] .game-list__rows {
+  gap: 0;
+  padding: 1px;
+}
+
+[data-skin="classic"] .game-row {
+  gap: 7px;
+  padding: 4px 6px;
+}
+
+[data-skin="classic"] .game-row:hover {
+  background: transparent;
+  color: #fff;
+}
+
+[data-skin="classic"] .game-row[data-selected] {
+  background: var(--c-select);
+  color: #fff;
+}
+
+[data-skin="classic"] .game-row__name {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+[data-skin="classic"] .game-row__state {
+  box-sizing: content-box;
+  padding-left: 9px;
+  font-size: 12px;
+  color: var(--c-text-dim);
+}
+
+[data-skin="classic"] .game-row[data-selected] .game-row__state {
+  color: #f1ecc8;
+}
+
+[data-skin="classic"] .game-row[data-running] .game-row__state {
+  color: #9fd16b;
+}
+
+[data-skin="classic"] .game-row[data-unavailable] .game-row__name,
+[data-skin="classic"] .game-row[data-unavailable] .game-row__icon {
+  opacity: 1;
+  color: var(--c-light);
+}
+
+[data-skin="classic"] .game-row[data-selected][data-unavailable] .game-row__name {
+  color: #f1ecc8;
+}
+
+[data-skin="classic"] .game-row__icon--text {
+  background: var(--c-bg);
+  color: var(--c-label);
+  border: 1px solid;
+  border-color: var(--c-light) var(--c-dark) var(--c-dark) var(--c-light);
+  font-family: Verdana, Tahoma, sans-serif;
+  font-size: 7px;
+}
+
+/* Status bar → sunken cells, like the bottom of HLDS. */
+
+[data-skin="classic"] .status-bar {
+  gap: 3px;
+  padding: 3px 4px 4px;
+  border-top: 1px solid var(--c-light);
+  box-shadow: 0 -1px 0 var(--c-dark);
+  color: var(--c-text);
+}
+
+[data-skin="classic"] .status-bar__cell {
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid;
+  border-color: var(--c-dark) var(--c-light) var(--c-light) var(--c-dark);
+}
+
+[data-skin="classic"] .status-bar__cell:not(.status-bar__cell--main) {
+  color: var(--c-text-dim);
+}
+
+[data-skin="classic"] .status-bar .update-dot {
+  top: 2px;
+  right: 2px;
+}
+
+/* Play tab ---------------------------------------------------------------- */
+
+[data-skin="classic"] .form-row > .label {
+  width: 72px;
+  text-align: right;
+}
+
+[data-skin="classic"] .home-list {
+  min-height: 80px;
+}
+
+[data-skin="classic"] .home-link {
+  color: var(--c-text-dim);
+}
+
+[data-skin="classic"] .home-link:hover {
+  color: var(--c-label);
+}
+
+[data-skin="classic"] .save-shot--empty {
+  background: var(--c-bg);
+  color: var(--c-text-dim);
+}
+
+[data-skin="classic"] .save-shot {
+  width: 40px;
+  height: 30px;
+  border: 1px solid;
+  border-color: var(--c-dark) var(--c-light) var(--c-light) var(--c-dark);
+}
+
+[data-skin="classic"] .skill-select .select__trigger {
+  height: 38px;
+}
+
+[data-skin="classic"] .alert--warning .alert__indicator {
+  color: var(--c-label);
 }

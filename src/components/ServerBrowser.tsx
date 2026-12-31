@@ -13,12 +13,20 @@ import {
   pingLevel,
   type ServerSource,
 } from "../lib/servers";
-import type { PlayerInfo, ServerStatus, Settings } from "../lib/types";
+import type { GameDef } from "../lib/games";
+import type { PlayerInfo, ServerStatus } from "../lib/types";
 
 interface Props {
-  settings: Settings;
-  running: boolean;
-  onChange: (patch: Partial<Settings>) => void;
+  /** The game whose servers are listed. */
+  game: GameDef;
+  gameDir: string;
+  /** This game's starred servers. */
+  favorites: string[];
+  onFavoritesChange: (favorites: string[]) => void;
+  /** The game can be started right now (it is ready and not already open). */
+  canConnect: boolean;
+  /** Stop refreshing in the background (while playing). */
+  paused: boolean;
   onConnect: (address: string) => void;
 }
 
@@ -38,8 +46,10 @@ const fold = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g,
 
 const REFRESH_MS = 30_000;
 
-export function ServerBrowser({ settings, running, onChange, onConnect }: Props) {
-  const [source, setSource] = useState<ServerSource>("argentina");
+export function ServerBrowser({ game, gameDir, favorites, onFavoritesChange, canConnect, paused, onConnect }: Props) {
+  // The Argentina list is a Counter-Strike community list.
+  const sources = SOURCES.filter((s) => s.id !== "argentina" || game.argentinaList);
+  const [source, setSource] = useState<ServerSource>(sources[0].id);
   const [statuses, setStatuses] = useState<ServerStatus[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
@@ -54,8 +64,6 @@ export function ServerBrowser({ settings, running, onChange, onConnect }: Props)
   const [playersError, setPlayersError] = useState<string | null>(null);
   const requestId = useRef(0);
 
-  const favorites = settings.favorites;
-
   const addressesFor = useCallback(
     async (src: ServerSource): Promise<string[]> => {
       switch (src) {
@@ -65,14 +73,14 @@ export function ServerBrowser({ settings, running, onChange, onConnect }: Props)
           return list.map((s) => s.address);
         }
         case "internet":
-          return internetServers();
+          return internetServers(game.serverListUrl);
         case "history":
-          return settings.gameDir ? platform.recentServers(settings.gameDir) : [];
+          return platform.recentServers(gameDir, game.id);
         case "favorites":
           return favorites;
       }
     },
-    [settings.gameDir, favorites],
+    [gameDir, game, favorites],
   );
 
   const refresh = useCallback(
@@ -106,10 +114,10 @@ export function ServerBrowser({ settings, running, onChange, onConnect }: Props)
   }, [source]);
 
   useEffect(() => {
-    if (running) return;
+    if (paused) return;
     const timer = setInterval(() => refresh(), REFRESH_MS);
     return () => clearInterval(timer);
-  }, [refresh, running]);
+  }, [refresh, paused]);
 
   // Favourites list follows starring/unstarring live.
   useEffect(() => {
@@ -172,25 +180,21 @@ export function ServerBrowser({ settings, running, onChange, onConnect }: Props)
   function addFavorite() {
     const address = normalizeAddress(newFavorite);
     if (!newFavorite.trim() || !isValidAddress(address)) {
-      setFavoriteError("Escribí una IP o dominio, por ejemplo 45.235.98.52:27038");
+      setFavoriteError("Escribí una IP o dominio, por ejemplo 203.0.113.10:27015");
       return;
     }
     if (favorites.includes(address)) {
       setFavoriteError("Ese servidor ya está en tus favoritos");
       return;
     }
-    onChange({ favorites: [...favorites, address] });
+    onFavoritesChange([...favorites, address]);
     setNewFavorite("");
     setFavoriteError(null);
     setSelected(address);
   }
 
   function toggleFavorite(address: string) {
-    onChange({
-      favorites: favorites.includes(address)
-        ? favorites.filter((f) => f !== address)
-        : [...favorites, address],
-    });
+    onFavoritesChange(favorites.includes(address) ? favorites.filter((f) => f !== address) : [...favorites, address]);
   }
 
   const displayName = (s: ServerStatus) =>
@@ -199,7 +203,7 @@ export function ServerBrowser({ settings, running, onChange, onConnect }: Props)
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex items-center gap-1" role="tablist" aria-label="Lista de servidores">
-        {SOURCES.map((s) => (
+        {sources.map((s) => (
           <button
             key={s.id}
             type="button"
@@ -233,7 +237,7 @@ export function ServerBrowser({ settings, running, onChange, onConnect }: Props)
               aria-label="IP del servidor"
               isInvalid={!!favoriteError}
             >
-              <Input placeholder="IP del servidor (ej. 45.235.98.52:27038)" className="font-mono text-xs" />
+              <Input placeholder="IP del servidor (ej. 203.0.113.10:27015)" className="font-mono text-xs" />
             </TextField>
             <Button type="submit" size="sm" variant="secondary">
               <Plus />
@@ -245,7 +249,10 @@ export function ServerBrowser({ settings, running, onChange, onConnect }: Props)
       )}
 
       <TextField value={query} onChange={setQuery} aria-label="Buscar servidor">
-        <Input placeholder="Buscar por nombre, mapa o IP (ej. dust2, automix)" className="text-xs" />
+        <Input
+          placeholder={`Buscar por nombre, mapa o IP (ej. ${game.id === "valve" ? "crossfire" : "dust2, automix"})`}
+          className="text-xs"
+        />
       </TextField>
 
       <div className="flex items-center justify-between gap-2 text-xs text-muted">
@@ -265,7 +272,7 @@ export function ServerBrowser({ settings, running, onChange, onConnect }: Props)
           ))}
         </div>
         <div className="flex items-center gap-2">
-          {updatedAt && <span>{updatedAt.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>}
+          {updatedAt && <span>{updatedAt.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}</span>}
           <Button isIconOnly size="sm" variant="ghost" aria-label="Actualizar" isPending={loading} onPress={() => refresh()}>
             {({ isPending }) => (isPending ? <Spinner size="sm" color="current" /> : <ArrowRotateRight />)}
           </Button>
@@ -302,7 +309,7 @@ export function ServerBrowser({ settings, running, onChange, onConnect }: Props)
               data-sfx="select"
               className="server-row"
               onClick={() => setSelected(s.address)}
-              onDoubleClick={() => info && !running && onConnect(s.address)}
+              onDoubleClick={() => info && canConnect && onConnect(s.address)}
             >
               <span className="flex min-w-0 flex-1 flex-col items-start">
                 <span className="flex w-full min-w-0 items-center gap-1">
@@ -389,7 +396,7 @@ export function ServerBrowser({ settings, running, onChange, onConnect }: Props)
               size="sm"
               className="flex-1"
               data-sfx="connect"
-              isDisabled={running || !current.info}
+              isDisabled={!canConnect || !current.info}
               onPress={() => onConnect(current.address)}
             >
               <Play />

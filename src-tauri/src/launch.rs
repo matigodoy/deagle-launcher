@@ -1,6 +1,6 @@
 //! Starting the engine and reporting back when it exits.
 
-use crate::game;
+use crate::game::{self, Game};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
@@ -37,13 +37,22 @@ pub enum LaunchAction {
     Menu,
     /// Join a server.
     Connect { address: String },
-    /// Local listen server with YaPB bots.
+    /// Local listen server with YaPB bots (Counter-Strike).
     Bots { map: String, count: u32 },
+    /// Start Half-Life's campaign from the beginning. `skill`: 1 easy, 2 medium, 3 hard.
+    NewGame { skill: u32 },
+    /// Half-Life's Hazard Course.
+    Training,
+    /// Continue a saved game (a file name from `game::list_saves`).
+    Load { save: String },
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchOptions {
+    /// Which game to start; older callers mean Counter-Strike.
+    #[serde(default)]
+    pub game: Game,
     pub game_dir: String,
     pub window_mode: WindowMode,
     pub width: Option<u32>,
@@ -53,7 +62,7 @@ pub struct LaunchOptions {
     pub action: LaunchAction,
     pub extra_args: Option<String>,
     pub player_name: Option<String>,
-    /// Read-only folder with `valve/` and `cstrike/` (Steam's copy), via `-rodir`.
+    /// Read-only folder with the game data (Steam's copy), via `-rodir`.
     #[serde(default)]
     pub data_dir: Option<String>,
     /// HUD scale written as `hud_scale` before launching (2 on Retina screens,
@@ -99,11 +108,11 @@ impl GameState {
 /// Builds the engine command line. Kept separate from spawning so it can be
 /// unit-tested and so every user-provided value is validated in one place.
 pub fn build_args(opts: &LaunchOptions) -> Result<Vec<String>, String> {
-    let mut args: Vec<String> = vec!["-game".into(), "cstrike".into()];
+    let mut args: Vec<String> = vec!["-game".into(), opts.game.dir().into()];
 
     if let Some(data) = &opts.data_dir {
         if !crate::steam::is_data_dir(Path::new(data)) {
-            return Err("La carpeta de datos de Steam no tiene valve/ y cstrike/".into());
+            return Err("La carpeta de datos del juego no tiene los archivos de Half-Life (valve/)".into());
         }
         args.extend(["-rodir".into(), data.clone()]);
     }
@@ -136,6 +145,9 @@ pub fn build_args(opts: &LaunchOptions) -> Result<Vec<String>, String> {
             args.extend(["+connect".into(), address.clone()]);
         }
         LaunchAction::Bots { map, count } => {
+            if opts.game != Game::Cstrike {
+                return Err("La práctica con bots es de Counter-Strike".into());
+            }
             if !game::is_valid_map(map) {
                 return Err(format!("Mapa inválido: {map}"));
             }
@@ -146,9 +158,41 @@ pub fn build_args(opts: &LaunchOptions) -> Result<Vec<String>, String> {
             args.extend(["+map".into(), map.clone()]);
             args.extend(["+yb_quota".into(), count.to_string()]);
         }
+        LaunchAction::NewGame { skill } => {
+            single_player_only(opts.game)?;
+            if !(1..=3).contains(skill) {
+                return Err(format!("Dificultad inválida: {skill}"));
+            }
+            args.extend(["+skill".into(), skill.to_string()]);
+            args.extend(SINGLE_PLAYER_CVARS.iter().map(|s| s.to_string()));
+            args.push("+newgame".into());
+        }
+        LaunchAction::Training => {
+            single_player_only(opts.game)?;
+            args.extend(SINGLE_PLAYER_CVARS.iter().map(|s| s.to_string()));
+            args.push("+hazardcourse".into());
+        }
+        LaunchAction::Load { save } => {
+            single_player_only(opts.game)?;
+            if !game::is_valid_save_name(save) {
+                return Err(format!("Partida guardada inválida: {save}"));
+            }
+            args.extend(["+load".into(), save.clone()]);
+        }
     }
 
     Ok(args)
+}
+
+/// What the game's own menu sets before starting a single-player game.
+const SINGLE_PLAYER_CVARS: &[&str] =
+    &["+deathmatch", "0", "+teamplay", "0", "+coop", "0", "+pausable", "1", "+maxplayers", "1"];
+
+fn single_player_only(game: Game) -> Result<(), String> {
+    match game {
+        Game::Valve => Ok(()),
+        Game::Cstrike => Err("Counter-Strike no tiene campaña".into()),
+    }
 }
 
 pub fn launch(app: &AppHandle, opts: LaunchOptions) -> Result<(), String> {
@@ -173,26 +217,30 @@ pub fn launch(app: &AppHandle, opts: LaunchOptions) -> Result<(), String> {
 fn spawn(app: &AppHandle, opts: LaunchOptions) -> Result<(), String> {
     let dir = PathBuf::from(&opts.game_dir);
     let data_dir = opts.data_dir.as_deref().map(Path::new);
+    let game = opts.game;
     let status = game::check(&dir, data_dir);
-    if !status.ok {
+    if !status.ready(game) {
         return Err("La carpeta del juego no está lista. Revisala en Ajustes.".into());
+    }
+    if matches!(opts.action, LaunchAction::NewGame { .. } | LaunchAction::Training) && !status.campaign {
+        return Err("No se encontraron los mapas de la campaña de Half-Life (valve/maps).".into());
     }
 
     if let Some(name) = &opts.player_name {
-        game::seed_config(&dir, data_dir)?;
-        game::write_name(&dir, name)?;
+        game::seed_config(&dir, data_dir, game)?;
+        game::write_name(&dir, game, name)?;
     }
 
     if let Some(scale) = opts.hud_scale {
         if !(0.0..=4.0).contains(&scale) {
             return Err(format!("Escala de HUD inválida: {scale}"));
         }
-        game::seed_config(&dir, data_dir)?;
-        game::write_cvars(&dir, &[("hud_scale", format!("{scale}"))])?;
+        game::seed_config(&dir, data_dir, game)?;
+        game::write_cvars(&dir, game, &[("hud_scale", format!("{scale}"))])?;
     }
 
     if let (Some(display), true) = (opts.display, status.supports_display) {
-        game::write_display(&dir, display)?;
+        game::write_display(&dir, game, display)?;
     }
 
     let args = build_args(&opts)?;
@@ -343,6 +391,7 @@ mod tests {
 
     fn opts(action: LaunchAction) -> LaunchOptions {
         LaunchOptions {
+            game: Game::Cstrike,
             game_dir: "/tmp".into(),
             window_mode: WindowMode::Borderless,
             width: None,
@@ -388,10 +437,62 @@ mod tests {
         o.data_dir = Some(data.display().to_string());
         assert!(build_args(&o).is_err(), "empty folders are not game data");
         std::fs::write(data.join("valve/liblist.gam"), b"").unwrap();
-        std::fs::write(data.join("cstrike/liblist.gam"), b"").unwrap();
         let args = build_args(&o).unwrap();
         assert_eq!(&args[..4], ["-game", "cstrike", "-rodir", data.to_str().unwrap()]);
         std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    fn hl(action: LaunchAction) -> LaunchOptions {
+        LaunchOptions { game: Game::Valve, ..opts(action) }
+    }
+
+    #[test]
+    fn half_life_uses_its_own_game_folder() {
+        assert_eq!(build_args(&hl(LaunchAction::Menu)).unwrap(), ["-game", "valve", "-borderless"]);
+        let connect = build_args(&hl(LaunchAction::Connect { address: "1.2.3.4:27015".into() })).unwrap();
+        assert_eq!(connect, ["-game", "valve", "-borderless", "+connect", "1.2.3.4:27015"]);
+    }
+
+    #[test]
+    fn campaign_args() {
+        let args = build_args(&hl(LaunchAction::NewGame { skill: 3 })).unwrap();
+        assert_eq!(&args[3..5], ["+skill", "3"]);
+        assert_eq!(args.last().unwrap(), "+newgame");
+        assert!(args.windows(2).any(|w| w == ["+maxplayers", "1"]));
+        assert!(args.windows(2).any(|w| w == ["+deathmatch", "0"]));
+        assert!(build_args(&hl(LaunchAction::NewGame { skill: 0 })).is_err());
+        assert!(build_args(&hl(LaunchAction::NewGame { skill: 4 })).is_err());
+
+        let training = build_args(&hl(LaunchAction::Training)).unwrap();
+        assert_eq!(training.last().unwrap(), "+hazardcourse");
+        assert!(!training.contains(&"+skill".to_string()));
+
+        let load = build_args(&hl(LaunchAction::Load { save: "quick".into() })).unwrap();
+        assert_eq!(&load[3..], ["+load", "quick"]);
+        assert!(build_args(&hl(LaunchAction::Load { save: "quick;quit".into() })).is_err());
+        assert!(build_args(&hl(LaunchAction::Load { save: "../config".into() })).is_err());
+    }
+
+    #[test]
+    fn actions_stay_with_their_game() {
+        assert!(build_args(&opts(LaunchAction::NewGame { skill: 2 })).is_err());
+        assert!(build_args(&opts(LaunchAction::Training)).is_err());
+        assert!(build_args(&opts(LaunchAction::Load { save: "quick".into() })).is_err());
+        assert!(build_args(&hl(LaunchAction::Bots { map: "crossfire".into(), count: 3 })).is_err());
+    }
+
+    #[test]
+    fn options_from_the_ui_parse() {
+        let json = r#"{"game":"valve","gameDir":"/tmp","windowMode":"borderless","action":{"kind":"newGame","skill":2}}"#;
+        let o: LaunchOptions = serde_json::from_str(json).unwrap();
+        assert_eq!(o.game, Game::Valve);
+        assert!(matches!(o.action, LaunchAction::NewGame { skill: 2 }));
+        let load: LaunchAction = serde_json::from_str(r#"{"kind":"load","save":"quick"}"#).unwrap();
+        assert!(matches!(load, LaunchAction::Load { .. }));
+        // Without "game" it is Counter-Strike, as before.
+        let old: LaunchOptions =
+            serde_json::from_str(r#"{"gameDir":"/tmp","windowMode":"windowed","action":{"kind":"menu"}}"#).unwrap();
+        assert_eq!(old.game, Game::Cstrike);
     }
 
     #[test]

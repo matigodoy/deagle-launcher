@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Input, Label, ListBox, Select, Spinner, Tabs, TextField } from "@heroui/react";
-import type { Key } from "@heroui/react";
-import { ArrowRightToSquare, Copy, Gear, Persons, Play, Shuffle, Terminal } from "@gravity-ui/icons";
+import { Alert, Button, Input, Label, Tabs, TextField } from "@heroui/react";
+import { Copy, FolderOpen, Terminal } from "@gravity-ui/icons";
 import { ConsoleView } from "./ConsoleView";
 import { CrosshairEditor } from "./CrosshairEditor";
 import { Credits } from "./Credits";
+import { GameList } from "./GameList";
 import { MonitorPicker } from "./MonitorPicker";
+import { CounterStrikeActions, HalfLifeActions, type ServerChoice } from "./PlayActions";
 import { ServerBrowser } from "./ServerBrowser";
 import { SettingsDrawer } from "./SettingsDrawer";
+import { StatusBar } from "./StatusBar";
+import { gameDef, isReady, missingFor } from "../lib/games";
 import { platform } from "../lib/platform";
 import { cleanName } from "../lib/servers";
 import { checkUpdates, type UpdateReport } from "../lib/updates";
@@ -17,12 +20,15 @@ import { gameConsole, plainText } from "../lib/console";
 import type {
   GameDirStatus,
   GameExited,
+  GameId,
+  GameSettings,
   LaunchAction,
   LaunchOptions,
   MonitorInfo,
   InstallManifest,
   InstallProgress,
   OfficialInstall,
+  SaveInfo,
   ServerInfo,
   Settings,
   SteamStatus,
@@ -46,6 +52,8 @@ interface Props {
 type Section = "play" | "servers" | "crosshair" | "console";
 
 const SERVER_INFO_REFRESH_MS = 30_000;
+/** Servers listed (and queried) on the home; the browser has the rest. */
+const MAX_HOME_SERVERS = 12;
 
 function pickRandom<T>(list: T[], avoid?: T): T | undefined {
   const pool = list.length > 1 ? list.filter((x) => x !== avoid) : list;
@@ -85,10 +93,16 @@ export function MainScreen({
   onChangeGameDir,
 }: Props) {
   const gameDir = settings.gameDir!;
+  const game = settings.game;
+  const def = gameDef(game);
+  const ready = isReady(status, game);
+  const perGame = settings.games[game];
   const [section, setSection] = useState<Section>("play");
   const [name, setName] = useState("");
   const [servers, setServers] = useState<string[]>([]);
+  const [saves, setSaves] = useState<SaveInfo[]>([]);
   const [serverInfo, setServerInfo] = useState<Record<string, ServerInfo>>({});
+  const [serverInfoLoaded, setServerInfoLoaded] = useState(false);
   const [maps, setMaps] = useState<string[]>([]);
   const [map, setMap] = useState<string>();
   const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
@@ -166,9 +180,11 @@ export function MainScreen({
     ? [updates.launcher, updates.engine, updates.client].filter((u) => u.available).length
     : 0;
 
+  /** Stores what the launcher remembers for the selected game (last server, favourites). */
+  const changeGame = (patch: Partial<GameSettings>) =>
+    onChange({ games: { ...settings.games, [game]: { ...perGame, ...patch } } });
+
   useEffect(() => {
-    platform.readPlayerName(gameDir, settings.dataDir).then((n) => setName(n ?? ""));
-    platform.recentServers(gameDir).then(setServers);
     platform.listMaps(gameDir).then((list) => {
       setMaps(list);
       setMap(list.includes("de_dust2") ? "de_dust2" : pickRandom(list));
@@ -177,6 +193,27 @@ export function MainScreen({
     platform.isGameRunning().then(setRunning);
   }, [gameDir]);
 
+  // Each game has its own name, server history and saved games.
+  useEffect(() => {
+    let cancelled = false;
+    setName("");
+    setServers([]);
+    setServerInfo({});
+    setServerInfoLoaded(false);
+    setSaves([]);
+    platform.readPlayerName(gameDir, settings.dataDir, game).then((n) => !cancelled && setName(n ?? ""));
+    platform.recentServers(gameDir, game).then((list) => !cancelled && setServers(list));
+    if (def.campaign) platform.listSaves(gameDir).then((list) => !cancelled && setSaves(list));
+    return () => {
+      cancelled = true;
+    };
+  }, [gameDir, game]);
+
+  // A tab the selected game doesn't have (the crosshair editor is Counter-Strike's).
+  useEffect(() => {
+    if (section === "crosshair" && !def.crosshair) setSection("play");
+  }, [game]);
+
   useEffect(() => {
     const unlisten = platform.onGameExited((e) => {
       setRunning(false);
@@ -184,8 +221,9 @@ export function MainScreen({
       sfx.refresh();
       platform.restore();
       setSession(null);
-      platform.readPlayerName(gameDir, settings.dataDir).then((n) => n && setName(n));
-      platform.recentServers(gameDir).then(setServers);
+      platform.readPlayerName(gameDir, settings.dataDir, game).then((n) => n && setName(n));
+      platform.recentServers(gameDir, game).then(setServers);
+      if (def.campaign) platform.listSaves(gameDir).then(setSaves);
       if (!e.success) {
         setCrash(e);
         sfx.play("deny");
@@ -194,25 +232,28 @@ export function MainScreen({
     return () => {
       unlisten.then((off) => off());
     };
-  }, [gameDir]);
+  }, [gameDir, game]);
 
   useEffect(() => {
     if (crash || error) document.getElementById("launch-feedback")?.scrollIntoView({ behavior: "smooth" });
   }, [crash, error]);
 
-  // Last server the launcher used wins; otherwise the newest in-game history entry.
+  // "Tus servidores": favourites first, then the in-game history (newest first).
+  const known = [...new Set([...perGame.favorites, ...servers])];
+  const serverOptions = (
+    perGame.lastServer && !known.includes(perGame.lastServer) ? [perGame.lastServer, ...known] : known
+  ).slice(0, MAX_HOME_SERVERS);
+  // The last one the launcher used is picked; otherwise the newest in history.
   const server =
-    settings.lastServer && servers.includes(settings.lastServer)
-      ? settings.lastServer
-      : (servers[0] ?? settings.lastServer);
-  const serverOptions = server && !servers.includes(server) ? [server, ...servers] : servers;
+    perGame.lastServer && serverOptions.includes(perGame.lastServer)
+      ? perGame.lastServer
+      : (servers.find((s) => serverOptions.includes(s)) ?? serverOptions[0]);
   const display = Math.min(settings.display, Math.max(monitors.length - 1, 0));
-  const currentInfo = server ? serverInfo[server] : undefined;
 
-  // Live name / map / players for the "Continuar" servers.
+  // Live name / map / players for those servers.
   const optionsKey = serverOptions.join(",");
   useEffect(() => {
-    if (!serverOptions.length || section !== "play" || running) return;
+    if (!serverOptions.length || section !== "play" || running || !ready) return;
     let cancelled = false;
     const load = () =>
       platform
@@ -220,6 +261,7 @@ export function MainScreen({
         .then((list) => {
           if (cancelled) return;
           setServerInfo(Object.fromEntries(list.filter((s) => s.info).map((s) => [s.address, s.info!])));
+          setServerInfoLoaded(true);
         })
         .catch(() => {});
     load();
@@ -229,22 +271,25 @@ export function MainScreen({
       clearInterval(timer);
     };
     // serverOptions is represented by optionsKey
-  }, [optionsKey, section, running]);
+  }, [optionsKey, section, running, ready]);
 
   // Until the engine supports -display it always opens on the main screen.
   const gameMonitor = status.supportsDisplay ? monitors[display] : monitors.find((m) => m.primary);
 
-  async function launch(action: LaunchAction) {
+  /** `target` is the game to open (the selected one by default); `map` the saved game's map, if any. */
+  async function launch(action: LaunchAction, target: GameId = game, map?: string | null) {
     setError(null);
     setCrash(null);
     const options: LaunchOptions = {
+      game: target,
       gameDir,
       windowMode: settings.windowMode,
       ...resolutionFor(settings, monitors[display]),
       display,
       action,
       extraArgs: settings.extraArgs || undefined,
-      playerName: name.trim() || undefined,
+      // The name field shows the selected game's name; another game keeps its own.
+      playerName: target === game ? name.trim() || undefined : undefined,
       dataDir: settings.dataDir ?? undefined,
       hudScale: hudScaleFor(settings, gameMonitor),
     };
@@ -253,8 +298,8 @@ export function MainScreen({
     try {
       await platform.launchGame(options);
       setRunning(true);
-      setSession({ action, startedAt: Date.now() });
-      if (action.kind === "connect") onChange({ lastServer: action.address });
+      setSession({ game: target, action, map, startedAt: Date.now() });
+      if (action.kind === "connect" && target === game) changeGame({ lastServer: action.address });
       if (settings.minimizeOnLaunch) platform.minimize();
     } catch (e) {
       gameConsole.restore(previousOutput);
@@ -268,33 +313,55 @@ export function MainScreen({
     return info ? cleanName(info.name) || address : address;
   };
 
+  const serverChoice: ServerChoice | null =
+    serverOptions.length > 0 && server
+      ? {
+          address: server,
+          options: serverOptions,
+          favorites: perGame.favorites,
+          loaded: serverInfoLoaded,
+          info: (address) => serverInfo[address],
+          label: serverLabel,
+          onPick: (address) => changeGame({ lastServer: address }),
+        }
+      : null;
+
+  const runningGame = running ? (session?.game ?? null) : null;
+  const installPercent =
+    progress && progress.total > 0 ? Math.round((progress.downloaded / progress.total) * 100) : null;
+  const statusText = installing
+    ? progress && progress.step !== "extract" && installPercent !== null
+      ? `${progress.label}: ${installPercent}%`
+      : "Instalando…"
+    : running
+      ? `Jugando${runningGame ? ` ${gameDef(runningGame).name}` : ""}… el launcher vuelve al cerrar el juego.`
+      : ready
+        ? "Listo"
+        : `${def.name} no está disponible`;
+  const engineLabel = managed && official ? `Motor ${official.manifest.engineCommit}` : null;
+  const missing = ready ? [] : missingFor(status, game);
+
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-start justify-between px-6 pt-5 pb-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Deagle Launcher</h1>
-          <p className="text-xs text-muted">Para Counter-Strike 1.6 · Xash3D FWGS · cs16-client</p>
-        </div>
-        <span className="relative">
-          <Button
-            isIconOnly
-            variant="ghost"
-            aria-label={updateCount ? `Ajustes (${updateCount} actualizaciones)` : "Ajustes"}
-            data-sfx="open"
-            onPress={() => setSettingsOpen(true)}
-          >
-            <Gear />
-          </Button>
-          {updateCount > 0 && <span className="update-dot" aria-hidden="true" />}
-        </span>
-      </header>
+      <GameList
+        gameDir={gameDir}
+        dataDir={settings.dataDir}
+        status={status}
+        selected={game}
+        running={runningGame}
+        onSelect={(id) => id !== game && onChange({ game: id })}
+        onOpen={(id) => {
+          if (id !== game) onChange({ game: id });
+          launch({ kind: "menu" }, id);
+        }}
+      />
 
       <Tabs
         className="flex min-h-0 flex-1 flex-col"
         selectedKey={section}
         onSelectionChange={(key) => setSection(key as Section)}
       >
-        <Tabs.ListContainer className="px-6">
+        <Tabs.ListContainer className="px-4">
           <Tabs.List aria-label="Secciones">
             <Tabs.Tab id="play">
               Jugar
@@ -304,10 +371,12 @@ export function MainScreen({
               Servidores
               <Tabs.Indicator />
             </Tabs.Tab>
-            <Tabs.Tab id="crosshair">
-              Mira
-              <Tabs.Indicator />
-            </Tabs.Tab>
+            {def.crosshair && (
+              <Tabs.Tab id="crosshair">
+                Mira
+                <Tabs.Indicator />
+              </Tabs.Tab>
+            )}
             <Tabs.Tab id="console">
               Consola
               {running && <span className="live-dot" aria-label="(en vivo)" />}
@@ -317,7 +386,7 @@ export function MainScreen({
         </Tabs.ListContainer>
 
         <Tabs.Panel id="play" className="min-h-0 flex-1 overflow-y-auto">
-          <div className="flex min-h-full flex-col gap-5 px-6 pt-4 pb-6">
+          <div className="flex min-h-full flex-col gap-4 px-4 pt-4 pb-4">
             {updates?.launcher.available && (
               <Alert status="accent">
                 <Alert.Indicator />
@@ -353,141 +422,97 @@ export function MainScreen({
               </Alert>
             )}
 
-            <TextField value={name} onChange={setName} maxLength={31}>
-              <Label>Tu nombre</Label>
-              <Input placeholder="Player" />
-            </TextField>
-
-            <MonitorPicker
-              monitors={monitors}
-              selected={display}
-              supported={status.supportsDisplay}
-              onSelect={(index) => onChange({ display: index })}
-            />
-
-            <div className="mt-auto flex flex-col gap-3">
-              {serverOptions.length > 0 && server && (
-                <div className="flex flex-col gap-2">
-                  <Button
-                    size="lg"
-                    fullWidth
-                    data-sfx="connect"
-                    isDisabled={running}
-                    onPress={() => launch({ kind: "connect", address: server })}
-                  >
-                    <Play />
-                    <span className="flex min-w-0 flex-col items-start leading-tight">
-                      <span>Continuar</span>
-                      {currentInfo && (
-                        <span className="max-w-[300px] truncate text-xs font-normal opacity-80">
-                          {currentInfo.map} · {currentInfo.players}/{currentInfo.maxPlayers} jugadores ·{" "}
-                          {currentInfo.pingMs} ms
-                        </span>
-                      )}
-                    </span>
+            {!ready ? (
+              <Alert status="warning">
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Title>{def.name} no está disponible en esta instalación</Alert.Title>
+                  <Alert.Description>
+                    Falta:
+                    <ul className="mt-1 list-disc pl-4">
+                      {missing.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </Alert.Description>
+                  <Button size="sm" variant="secondary" className="mt-2" onPress={onChangeGameDir}>
+                    <FolderOpen />
+                    Revisar la instalación
                   </Button>
-                  <Select
-                    aria-label="Servidor"
-                    className="w-full"
-                    value={server as Key}
-                    onChange={(key) => key && onChange({ lastServer: String(key) })}
-                  >
-                    <Select.Trigger>
-                      <Select.Value className="truncate text-xs">
-                        {({ selectedText }) => selectedText}
-                      </Select.Value>
-                      <Select.Indicator />
-                    </Select.Trigger>
-                    <Select.Popover>
-                      <ListBox>
-                        {serverOptions.map((s) => (
-                          <ListBox.Item key={s} id={s} textValue={serverLabel(s)}>
-                            <span className="flex min-w-0 flex-col">
-                              <span className="truncate text-xs">{serverLabel(s)}</span>
-                              {serverInfo[s] && <span className="font-mono text-[11px] opacity-70">{s}</span>}
-                            </span>
-                            <ListBox.ItemIndicator />
-                          </ListBox.Item>
-                        ))}
-                      </ListBox>
-                    </Select.Popover>
-                  </Select>
-                </div>
-              )}
+                </Alert.Content>
+              </Alert>
+            ) : (
+              <>
+                <TextField className="form-row" value={name} onChange={setName} maxLength={31}>
+                  <Label>Tu nombre</Label>
+                  <Input placeholder="Player" />
+                </TextField>
 
-              {status.bots && map && (
-                <div className="flex gap-2">
-                  <Button
-                    variant={server ? "secondary" : "primary"}
-                    size="lg"
-                    className="flex-1"
-                    data-sfx="bots"
-                    isDisabled={running}
-                    onPress={() => launch({ kind: "bots", map, count: settings.botCount })}
-                  >
-                    <Persons />
-                    <span className="flex flex-col items-start leading-tight">
-                      <span>Práctica con bots</span>
-                      <span className="text-xs font-normal opacity-70">
-                        {map} · {settings.botCount} bots
-                      </span>
-                    </span>
-                  </Button>
-                  <Button
-                    isIconOnly
-                    size="lg"
-                    variant="secondary"
-                    aria-label="Otro mapa al azar"
-                    data-sfx="shuffle"
-                    isDisabled={running || maps.length < 2}
-                    onPress={() => setMap(pickRandom(maps, map))}
-                  >
-                    <Shuffle />
-                  </Button>
-                </div>
-              )}
+                {/* Nothing to choose with a single screen. */}
+                {monitors.length > 1 && (
+                  <MonitorPicker
+                    monitors={monitors}
+                    selected={display}
+                    supported={status.supportsDisplay}
+                    onSelect={(index) => onChange({ display: index })}
+                  />
+                )}
 
-              <Button
-                variant="tertiary"
-                fullWidth
-                data-sfx="launch"
-                isDisabled={running}
-                onPress={() => launch({ kind: "menu" })}
-              >
-                <ArrowRightToSquare />
-                Abrir juego
-              </Button>
-            </div>
+                {game === "valve" ? (
+                  <HalfLifeActions
+                    gameDir={gameDir}
+                    running={running}
+                    saves={saves}
+                    campaign={status.campaign}
+                    skill={settings.skill}
+                    onSkill={(skill) => onChange({ skill })}
+                    server={serverChoice}
+                    onLaunch={(action, map) => launch(action, game, map)}
+                  />
+                ) : (
+                  <CounterStrikeActions
+                    running={running}
+                    server={serverChoice}
+                    bots={status.bots}
+                    botCount={settings.botCount}
+                    map={map}
+                    canShuffle={maps.length > 1}
+                    onShuffle={() => setMap(pickRandom(maps, map))}
+                    onBrowse={() => setSection("servers")}
+                    onLaunch={(action) => launch(action)}
+                  />
+                )}
+              </>
+            )}
           </div>
         </Tabs.Panel>
 
-        <Tabs.Panel id="servers" className="min-h-0 flex-1 px-6 pt-4 pb-4">
+        <Tabs.Panel id="servers" className="min-h-0 flex-1 px-4 pt-4 pb-4">
           <ServerBrowser
-            settings={settings}
-            running={running}
-            onChange={onChange}
+            key={game}
+            game={def}
+            gameDir={gameDir}
+            favorites={perGame.favorites}
+            onFavoritesChange={(favorites) => changeGame({ favorites })}
+            canConnect={ready && !running}
+            paused={running}
             onConnect={(address) => launch({ kind: "connect", address })}
           />
         </Tabs.Panel>
 
-        <Tabs.Panel id="crosshair" className="min-h-0 flex-1 px-6 pt-4 pb-4">
-          <CrosshairEditor gameDir={gameDir} dataDir={settings.dataDir} running={running} />
-        </Tabs.Panel>
+        {def.crosshair && (
+          <Tabs.Panel id="crosshair" className="min-h-0 flex-1 px-4 pt-4 pb-4">
+            <CrosshairEditor gameDir={gameDir} dataDir={settings.dataDir} running={running} />
+          </Tabs.Panel>
+        )}
 
-        <Tabs.Panel id="console" className="min-h-0 flex-1 px-6 pt-4 pb-4">
+        <Tabs.Panel id="console" className="min-h-0 flex-1 px-4 pt-4 pb-4">
           <ConsoleView running={running} />
         </Tabs.Panel>
       </Tabs>
 
-      {(running || error || crash) && (
-        <div className="flex max-h-[45%] flex-col gap-3 overflow-y-auto px-6 pb-4">
-          {running && (
-            <div className="flex items-center justify-center gap-2 text-sm text-muted">
-              <Spinner size="sm" color="accent" />
-              Jugando… el launcher vuelve cuando cierres el juego.
-            </div>
-          )}
-
+      {(error || crash) && (
+        <div className="flex max-h-[45%] flex-col gap-3 overflow-y-auto px-4 pb-3">
           <div id="launch-feedback" />
           {error && (
             <Alert status="danger">
@@ -528,6 +553,14 @@ export function MainScreen({
           )}
         </div>
       )}
+
+      <StatusBar
+        text={statusText}
+        busy={running || installing}
+        detail={engineLabel}
+        updateCount={updateCount}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
 
       <Credits isOpen={creditsOpen} onOpenChange={setCreditsOpen} />
 

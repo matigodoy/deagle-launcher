@@ -17,9 +17,6 @@ export interface CuratedServer {
 const ARGENTINA_URL =
   "https://raw.githubusercontent.com/matigodoy/deagle-launcher/main/servers/argentina.json";
 
-/** Public list the Xash3D FWGS engine itself uses for its server browser. */
-const XASH_LIST_URL = "https://xash.su/server-list/v1/servers/cstrike";
-
 const ADDRESS_RE = /^[A-Za-z0-9.-]+:\d{1,5}$/;
 
 export function isValidAddress(address: string): boolean {
@@ -64,8 +61,9 @@ export function parseXashList(text: string): string[] {
   return [...out];
 }
 
-export async function internetServers(): Promise<string[]> {
-  const res = await fetch(XASH_LIST_URL);
+/** Servers from the public list the engine itself uses (see `serverListUrl` in games.ts). */
+export async function internetServers(listUrl: string): Promise<string[]> {
+  const res = await fetch(listUrl);
   if (!res.ok) throw new Error(`La lista pública respondió ${res.status}`);
   return parseXashList(await res.text());
 }

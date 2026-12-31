@@ -1,6 +1,6 @@
 //! Tauri commands exposed to the React UI via `invoke()`.
 
-use crate::game::{self, GameDirStatus};
+use crate::game::{self, Game, GameDirStatus};
 use crate::launch::{self, GameState, LaunchOptions};
 use std::path::Path;
 use tauri::{AppHandle, Manager, State};
@@ -18,13 +18,31 @@ pub fn fix_game_dir(game_dir: String, data_dir: Option<String>) -> Result<GameDi
 }
 
 #[tauri::command]
-pub fn read_player_name(game_dir: String, data_dir: Option<String>) -> Option<String> {
-    game::read_name(game::config_base(Path::new(&game_dir), data_dir.as_deref().map(Path::new)))
+pub fn read_player_name(game_dir: String, data_dir: Option<String>, game: Game) -> Option<String> {
+    game::read_name(game::config_base(Path::new(&game_dir), data_dir.as_deref().map(Path::new), game), game)
 }
 
 #[tauri::command]
-pub fn recent_servers(game_dir: String) -> Vec<String> {
-    game::recent_servers(Path::new(&game_dir))
+pub fn recent_servers(game_dir: String, game: Game) -> Vec<String> {
+    game::recent_servers(Path::new(&game_dir), game)
+}
+
+/// Half-Life saved games, newest first.
+#[tauri::command]
+pub fn list_saves(game_dir: String) -> Vec<game::SaveInfo> {
+    game::list_saves(Path::new(&game_dir))
+}
+
+/// The screenshot (BMP) the engine stored with a saved game.
+#[tauri::command]
+pub fn save_shot(game_dir: String, name: String) -> Result<tauri::ipc::Response, String> {
+    game::read_save_shot(Path::new(&game_dir), &name).map(tauri::ipc::Response::new)
+}
+
+/// The game's own icon (`game.ico`) from the user's copy, for the game list.
+#[tauri::command]
+pub fn game_icon(game_dir: String, data_dir: Option<String>, game: Game) -> Result<tauri::ipc::Response, String> {
+    game::read_icon(Path::new(&game_dir), data_dir.as_deref().map(Path::new), game).map(tauri::ipc::Response::new)
 }
 
 #[tauri::command]
@@ -50,8 +68,14 @@ pub fn is_game_running(state: State<'_, GameState>) -> bool {
 
 /// Raw bytes of one of the launcher's UI sounds (see `game::sound_file`).
 #[tauri::command]
-pub fn game_sound(game_dir: String, data_dir: Option<String>, name: String) -> Result<tauri::ipc::Response, String> {
-    game::read_sound(Path::new(&game_dir), data_dir.as_deref().map(Path::new), &name).map(tauri::ipc::Response::new)
+pub fn game_sound(
+    game_dir: String,
+    data_dir: Option<String>,
+    game: Game,
+    name: String,
+) -> Result<tauri::ipc::Response, String> {
+    game::read_sound(Path::new(&game_dir), data_dir.as_deref().map(Path::new), game, &name)
+        .map(tauri::ipc::Response::new)
 }
 
 /// Live A2S info for each address (name, map, players, ping), in input order.
@@ -112,8 +136,8 @@ pub async fn discord_presence(
 /// Current crosshair and HUD colour cvars from config.cfg.
 #[tauri::command]
 pub fn read_crosshair(game_dir: String, data_dir: Option<String>) -> std::collections::HashMap<String, String> {
-    let base = game::config_base(Path::new(&game_dir), data_dir.as_deref().map(Path::new));
-    game::read_cvars(base, game::CROSSHAIR_CVARS)
+    let base = game::config_base(Path::new(&game_dir), data_dir.as_deref().map(Path::new), Game::Cstrike);
+    game::read_cvars(base, Game::Cstrike, game::CROSSHAIR_CVARS)
 }
 
 /// Saves crosshair/HUD cvars into config.cfg. Refused while the game runs,
@@ -129,11 +153,11 @@ pub fn write_crosshair(
         return Err("Cerrá el juego para guardar la mira: el juego reescribe su configuración al salir.".into());
     }
     let dir = Path::new(&game_dir);
-    game::seed_config(dir, data_dir.as_deref().map(Path::new))?;
+    game::seed_config(dir, data_dir.as_deref().map(Path::new), Game::Cstrike)?;
     game::write_crosshair(dir, &values)
 }
 
-/// Where (and whether) Steam has Counter-Strike installed.
+/// Where (and whether) Steam has Counter-Strike and Half-Life installed.
 #[tauri::command]
 pub fn detect_steam() -> crate::steam::SteamStatus {
     crate::steam::detect()
@@ -155,7 +179,7 @@ pub async fn install_official(app: AppHandle) -> Result<crate::installer::Offici
     crate::installer::install_official(&app).await
 }
 
-/// Does this folder hold the game data (valve/ and cstrike/)?
+/// Does this folder hold game data (at least Half-Life's valve/)?
 #[tauri::command]
 pub fn check_data_dir(path: String) -> bool {
     crate::steam::is_data_dir(Path::new(&path))

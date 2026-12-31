@@ -5,20 +5,21 @@
 <h1 align="center">Deagle Launcher</h1>
 
 <p align="center">
-  Launcher para jugar <b>Counter-Strike 1.6</b> en tu Mac con Apple Silicon, usando
+  Launcher para jugar <b>Counter-Strike 1.6</b> y <b>Half-Life</b> en tu Mac con Apple Silicon, usando
   <a href="https://github.com/FWGS/xash3d-fwgs">Xash3D FWGS</a> y
   <a href="https://github.com/Velaron/cs16-client">cs16-client</a>.
   <br />
   <a href="https://github.com/matigodoy/deagle-launcher/releases/latest"><b>⬇ Descargar la última versión</b></a>
 </p>
 
-Instalás, elegís tu nombre y jugás: el launcher prepara el motor por vos, usa tu Counter-Strike de Steam, te muestra los servidores argentinos en vivo y te deja armar tu mira antes de entrar.
+Instalás, elegís el juego y jugás: el launcher prepara el motor por vos, usa tu copia de Steam, te muestra los servidores argentinos en vivo, te deja armar tu mira antes de entrar y retoma la campaña de Half-Life donde la dejaste.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/jugar.png" alt="Pestaña Jugar" width="260" /><br /><sub>Jugar</sub></td>
-    <td align="center"><img src="docs/screenshots/servidores.png" alt="Explorador de servidores" width="260" /><br /><sub>Servidores en vivo</sub></td>
-    <td align="center"><img src="docs/screenshots/mira.png" alt="Editor de mira" width="260" /><br /><sub>Editor de mira</sub></td>
+    <td align="center"><img src="docs/screenshots/jugar.png" alt="Counter-Strike: pestaña Jugar" width="200" /><br /><sub>Counter-Strike</sub></td>
+    <td align="center"><img src="docs/screenshots/half-life.png" alt="Half-Life: pestaña Jugar" width="200" /><br /><sub>Half-Life</sub></td>
+    <td align="center"><img src="docs/screenshots/servidores.png" alt="Explorador de servidores" width="200" /><br /><sub>Servidores en vivo</sub></td>
+    <td align="center"><img src="docs/screenshots/mira.png" alt="Editor de mira" width="200" /><br /><sub>Editor de mira</sub></td>
   </tr>
 </table>
 
@@ -35,7 +36,7 @@ Instalás, elegís tu nombre y jugás: el launcher prepara el motor por vos, usa
 ## Qué necesitás
 
 - Una Mac con **Apple Silicon** (M1 o posterior) y **macOS 11** o superior.
-- **Counter-Strike en Steam** ([página de la tienda](https://store.steampowered.com/app/10/CounterStrike/)). Deagle Launcher **no incluye ni descarga el juego**: usa tu copia.
+- **Counter-Strike** ([tienda](https://store.steampowered.com/app/10/CounterStrike/)) o **Half-Life** ([tienda](https://store.steampowered.com/app/70/HalfLife/)) **en Steam**, instalado. Con uno alcanza; con los dos, elegís cuál jugar. Deagle Launcher **no incluye ni descarga los juegos**: usa tu copia.
 
 Nada más: el motor y el cliente los instala el launcher.
 
@@ -63,9 +64,9 @@ shasum -a 256 ~/Downloads/Deagle.Launcher_*_aarch64.dmg
 
 El launcher te guía en dos pasos:
 
-1. **Archivos del juego.** Busca tu Counter-Strike en Steam y lo usa directamente, sin copiar nada.
-   - Si tenés Steam pero no el juego, el botón **Instalar en Steam** abre la instalación; el launcher se da cuenta solo cuando termina.
-   - Si tenés los archivos en otra carpeta (con `valve/` y `cstrike/`), elegila con *"Tengo los archivos en otra carpeta"*.
+1. **Archivos del juego.** Busca tu Counter-Strike y tu Half-Life en Steam y los usa directamente, sin copiar nada.
+   - Si tenés Steam pero ninguno instalado, los botones **Instalar Counter-Strike** / **Instalar Half-Life** abren la instalación; el launcher se da cuenta solo cuando termina.
+   - Si tenés los archivos en otra carpeta (con `valve/` y, para Counter-Strike, `cstrike/`), elegila con *"Tengo los archivos en otra carpeta"*.
 2. **Motor y cliente.** Tocá **Instalar automáticamente (≈21 MB)**. Baja Xash3D FWGS y cs16-client de sus páginas oficiales, verifica que los archivos no estén alterados y los instala.
 
 Listo: **Ir al launcher**.
@@ -74,23 +75,36 @@ Listo: **Ir al launcher**.
 
 ## Cómo se usa
 
-### Jugar
-- **Tu nombre** y **monitor**.
-- **Continuar:** vuelve al último servidor en el que jugaste (te muestra el mapa, los jugadores y el ping).
-- **Práctica con bots:** una partida local con bots en un mapa al azar (🔀 cambia el mapa).
-- **Abrir juego:** el menú de siempre.
+### Mis juegos
+Arriba está la lista de juegos, como en el Steam de 2004. Elegí uno y todo lo de abajo cambia con él: cada juego tiene **su nombre de jugador, su historial de servidores y sus favoritos**. Doble clic lo abre directo en su menú. Si un juego dice *No disponible*, al seleccionarlo te explica qué le falta.
 
-Mientras jugás el launcher se minimiza y vuelve cuando cerrás el juego.
+### Jugar: Counter-Strike
+- **Tu nombre** y, si tenés más de una pantalla, el **monitor**.
+- **Tus servidores:** tus favoritos y los últimos en los que jugaste, con mapa, jugadores y ping **en vivo**. Un clic elige uno, doble clic entra. Arranca elegido el último que usaste.
+- **Jugar:** abre el juego en su menú de siempre.
+- **Conectar:** entra directo al servidor elegido.
+- **Práctica con bots:** una partida local con bots en un mapa al azar (🔀 cambia el mapa).
+
+### Jugar: Half-Life
+- **Partidas guardadas:** todas tus partidas con su captura, capítulo, fecha y tiempo de juego. Un clic elige una, doble clic la carga.
+- **Continuar:** retoma la partida elegida (la más nueva, si no tocaste nada).
+- **Nueva partida:** la campaña desde el principio, en **Fácil**, **Medio** o **Difícil**.
+- **Multijugador:** vuelve al último servidor en el que jugaste (o a otro reciente, con el desplegable).
+- **Entrenamiento:** el Hazard Course. **Abrir juego:** el menú de siempre.
+
+Las partidas guardadas quedan en la carpeta del motor (`valve/save`), no en Steam: no se mezclan con las del Half-Life original.
+
+Mientras jugás el launcher se minimiza y vuelve cuando cerrás el juego. La barra de abajo te dice en qué está.
 
 ### Servidores
-- **Argentina:** más de 300 servidores argentinos con nombre, mapa, jugadores y ping **en vivo**.
-- **Internet**, **Historial** (los que usaste en el juego) y **Favoritos**.
+- **Argentina** (Counter-Strike): más de 300 servidores argentinos con nombre, mapa, jugadores y ping **en vivo**.
+- **Internet**, **Historial** (los que usaste en el juego) y **Favoritos**, propios de cada juego.
 - **Buscador** por nombre, mapa o IP (por ejemplo `dust2` o `automix`), orden por jugadores, ping o nombre, y filtros para ocultar vacíos o llenos.
 - Tocá un servidor para ver **quién está jugando**; doble clic o **Conectar** para entrar.
-- ⭐ para guardarlo en favoritos. En **Favoritos** también podés pegar una IP (`45.235.98.52:27038` o `connect 45.235.98.52:27038`).
+- ⭐ para guardarlo en favoritos. En **Favoritos** también podés pegar una IP (`203.0.113.10:27015` o `connect 203.0.113.10:27015`).
 - **GameTracker** abre la ficha del servidor en el navegador.
 
-### Mira
+### Mira (Counter-Strike)
 Armá tu mira con **vista previa en vivo**: color, opacidad, largo, separación, grosor, borde, punto, forma de T y cuánto se abre al disparar (mantené **Disparar** para verlo). También podés editar la mira clásica de CS y el **color del HUD**. **Guardar en el juego** la aplica la próxima vez que abras el juego.
 
 ### Consola
@@ -112,7 +126,9 @@ Tema **Clásico** (estilo Steam 2004) o **Moderno**, modo de pantalla, resoluci�
 | El HUD se ve muy chico | Ajustes → **Tamaño del HUD** → *Automático* o *Grande (2×)*. Pasa en pantallas Retina. |
 | El juego abre en la pantalla de la Mac y no en mi monitor | Por ahora el motor siempre abre en la pantalla principal. Con el juego abierto, deslizá tres dedos en el trackpad (Mission Control) y arrastrá su ventana al otro monitor. |
 | El juego se cierra solo a los pocos segundos | Revisá que **cs16-client** esté completo (Ajustes → **Cambiar instalación**) o reinstalá con *Instalar automáticamente*. Si sigue, copiá el error que muestra el launcher. |
-| No suenan los botones | Ajustes → **Sonidos clásicos**. Los sonidos salen de tu Counter-Strike de Steam. |
+| No suenan los botones | Ajustes → **Sonidos clásicos**. Los sonidos (y los íconos de la lista de juegos) salen de tu copia de Steam. |
+| Half-Life dice *No disponible* | Faltan las librerías de Half-Life del motor: vienen con *Instalar automáticamente*. En una carpeta propia de Xash3D tienen que estar `valve/dlls` y `valve/cl_dlls`. |
+| No aparece **Continuar** en Half-Life | Todavía no guardaste ninguna partida con este motor. Las de Steam no se comparten. |
 | Quiero ver qué pasó en el juego | Pestaña **Consola**. El archivo está en `~/Library/Logs/com.mgodoy.deaglelauncher/game.log`. |
 
 ## Actualizar
@@ -127,8 +143,9 @@ Tema **Clásico** (estilo Steam 2004) o **Moderno**, modo de pantalla, resoluci�
    ```bash
    rm -rf ~/Library/Application\ Support/com.mgodoy.deaglelauncher ~/Library/Logs/com.mgodoy.deaglelauncher
    ```
+   **Ojo:** con la instalación automática, ahí adentro están también tu configuración del juego y tus **partidas guardadas de Half-Life** (`installs/oficial/valve/save`). Copialas antes si las querés conservar.
 
-Tu Counter-Strike de Steam no se toca.
+Tus juegos de Steam no se tocan.
 
 ---
 
@@ -168,7 +185,10 @@ Con `npm run dev` y `http://localhost:1420`, la interfaz usa una **simulación**
 | Parámetro | Simula |
 |---|---|
 | `?crash` | que el juego se cierra con error |
-| `?steam=none` / `?steam=nocs` | sin Steam / Steam sin Counter-Strike |
+| `?steam=none` / `?steam=nocs` / `?steam=hl` | sin Steam / Steam sin ningún juego / Steam solo con Half-Life |
+| `?nohl` / `?nocs` | una instalación donde Half-Life / Counter-Strike no se puede jugar |
+| `?nosaves` / `?noservers` | Half-Life sin partidas guardadas / sin historial de servidores |
+| `?onemonitor` | una sola pantalla (el selector de monitor se oculta) |
 | `?installfail` | que falla la instalación automática |
 | `?discord` | que hay una aplicación de Discord configurada (muestra su interruptor) |
 | `?outdated` | que la instalación automática instala una versión vieja (para ver el aviso de actualización) |
@@ -183,7 +203,10 @@ src/                         Interfaz (React)
   App.tsx                    fases: cargando → configuración → principal; detección de Steam e instalación
   components/
     SetupScreen.tsx          asistente de primera vez (archivos del juego + motor y cliente)
-    MainScreen.tsx           pestañas Jugar / Servidores / Mira / Consola, lanzamiento y Discord
+    MainScreen.tsx           juego seleccionado, pestañas Jugar / Servidores / Mira / Consola, lanzamiento y Discord
+    GameList.tsx             lista "Mis juegos" (selector de juego)
+    PlayActions.tsx          el home de cada juego: "Tus servidores" o partidas guardadas, y sus botones
+    StatusBar.tsx            barra de estado inferior
     ServerBrowser.tsx        explorador de servidores, buscador, favoritos
     CrosshairEditor.tsx      editor de mira con vista previa
     ConsoleView.tsx          consola del motor en vivo (solo lectura)
@@ -191,7 +214,8 @@ src/                         Interfaz (React)
     Credits.tsx · TitleBar.tsx · MonitorPicker.tsx
   lib/
     platform.ts              ÚNICO punto de contacto con Tauri (y su simulación)
-    types.ts                 tipos compartidos con Rust
+    types.ts                 tipos compartidos con Rust y migración de ajustes
+    games.ts                 juegos soportados y qué ofrece cada uno
     servers.ts               listas de servidores (Argentina, Internet) y utilidades
     crosshair.ts             modelo y geometría de la mira (réplica de cs16-client)
     updates.ts               chequeo de versiones contra GitHub
@@ -202,10 +226,10 @@ src/                         Interfaz (React)
 
 src-tauri/src/               App nativa (Rust)
   commands.rs                comandos que la interfaz llama con invoke()
-  game.rs                    chequeo de la instalación, config.cfg (cvars), sonidos, versiones
+  game.rs                    juegos, chequeo de la instalación, config.cfg (cvars), partidas guardadas, sonidos, versiones
   launch.rs                  argumentos del motor, lanzar xash3d, salida en vivo, evento al cerrar
   installer.rs               descarga + verificación SHA-256 + instalación del motor y cliente
-  steam.rs                   detección de Steam y Counter-Strike (app 10)
+  steam.rs                   detección de Steam, Counter-Strike (app 10) y Half-Life (app 70)
   a2s.rs                     consultas A2S a los servidores (info y jugadores)
   discord.rs                 Discord Rich Presence por IPC
 
@@ -215,7 +239,10 @@ servers/argentina.json       lista curada de servidores argentinos
 ## Cómo funciona
 
 - **Interfaz ↔ Rust:** la UI nunca llama a Tauri directo, siempre a través de [`platform.ts`](src/lib/platform.ts). Si agregás un comando en Rust, sumalo en `commands.rs`, registralo en `lib.rs`, exponelo en la interfaz `Platform` y dale una versión simulada.
-- **Lanzar el juego:** `launch.rs` arma la línea de comandos de `xash3d` (`-game cstrike`, modo de ventana, `-rodir` para los datos de Steam, `+connect`, `-dll @yapb +map … +yb_quota N` para bots). La salida va a un archivo de log, no a un pipe, para que el juego no muera si se cierra el launcher.
+- **Juegos:** cada juego es una carpeta que el motor carga con `-game` (`cstrike`, `valve`). Están definidos en [`games.ts`](src/lib/games.ts) (qué ofrece cada uno en la interfaz) y en el enum `Game` de `game.rs` (su carpeta, su config, cuándo está listo). Counter-Strike necesita cs16-client; Half-Life, las librerías que trae el propio motor en `valve/dlls` y `valve/cl_dlls`.
+- **Lanzar el juego:** `launch.rs` arma la línea de comandos de `xash3d` (`-game cstrike` o `-game valve`, modo de ventana, `-rodir` para los datos de Steam, `+connect`, `-dll @yapb +map … +yb_quota N` para bots; en Half-Life `+skill N … +newgame`, `+hazardcourse` o `+load <partida>`).
+- **Partidas guardadas:** se leen de `valve/save/*.sav` en la carpeta de instalación (encabezado `JSAV`: mapa y tiempo de juego); el capítulo sale del mapa. El launcher nunca las modifica.
+- **Sonidos e íconos:** se leen en el momento de la copia del juego del usuario (lista cerrada de rutas en `game.rs`); no se incluyen en la app ni en el repositorio. La salida va a un archivo de log, no a un pipe, para que el juego no muera si se cierra el launcher.
 - **Datos del juego:** nunca se copian. Si vienen de Steam, el motor los lee en modo solo lectura con `-rodir` y escribe configs solo en la carpeta de instalación.
 - **`config.cfg`:** el launcher solo escribe una lista cerrada de cvars (nombre, mira, HUD), con valores validados, con el juego cerrado y dejando antes una copia en `config.cfg.deagle.bak`.
 - **Instalador:** baja las releases `continuous` oficiales y **no instala nada cuyo SHA-256 no coincida con el que publica GitHub**. Instala en `~/Library/Application Support/com.mgodoy.deaglelauncher/installs/oficial`, deja la versión anterior en `oficial.anterior` y lleva tus archivos (configs, historial, mapas descargados) a la nueva. "Volver a la versión anterior" intercambia las dos carpetas, así que siempre se puede deshacer. Cada instalación guarda su versión exacta en `deagle-install.json`, que es lo que usa el chequeo de actualizaciones.
@@ -232,6 +259,7 @@ Algunos tests tocan cosas reales y están marcados `#[ignore]`; se corren a mano
 ```bash
 cargo test live_query -- --ignored --nocapture          # A2S contra servidores reales (A2S_SERVERS="ip:puerto,…")
 cargo test live_detect -- --ignored --nocapture         # detección de Steam en tu Mac
+DEAGLE_GAME_DIR=<carpeta de Xash3D> cargo test real_saves -- --ignored --nocapture   # partidas guardadas reales
 cargo test real_install -- --ignored --nocapture        # descarga e instalación reales desde GitHub
 DEAGLE_PKG_DIR=<carpeta con los paquetes> cargo test extract_official -- --ignored
 ```
@@ -277,8 +305,8 @@ Deagle Launcher es un proyecto independiente y gratuito, **sin afiliación ni re
 
 - Counter-Strike, Half-Life, Steam y sus logos son marcas registradas de Valve Corporation.
 - Desert Eagle es una marca registrada de Magnum Research, Inc. "Deagle" se usa solo como apodo popular del arma dentro del juego.
-- Este repositorio no contiene ni distribuye archivos del juego. El launcher solo lee los archivos de la copia de Steam de cada usuario, incluidos los sonidos de la interfaz.
-- Xash3D FWGS (GPL-3.0), cs16-client (GPL-2.0+ con excepción para el motor de Half-Life, más la licencia del Half-Life SDK) y YaPB (MIT) son proyectos de terceros con sus propias licencias. El launcher no los incluye: los descarga de sus releases oficiales a pedido del usuario, o usa los que el usuario ya tiene.
+- Este repositorio no contiene ni distribuye archivos del juego. El launcher solo lee los archivos de la copia de Steam de cada usuario, incluidos los sonidos de la interfaz y los íconos de la lista de juegos.
+- Xash3D FWGS (GPL-3.0, con las librerías de Half-Life de hlsdk-portable bajo la licencia del Half-Life SDK), cs16-client (GPL-2.0+ con excepción para el motor de Half-Life, más la licencia del Half-Life SDK) y YaPB (MIT) son proyectos de terceros con sus propias licencias. El launcher no los incluye: los descarga de sus releases oficiales a pedido del usuario, o usa los que el usuario ya tiene.
 
 ## Licencia
 

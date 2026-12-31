@@ -12,7 +12,9 @@ import { platform } from "../lib/platform";
 import type { GameDirStatus, InstallProgress, OfficialInstall, SteamStatus } from "../lib/types";
 
 const STEAM_INSTALL_CS = "steam://install/10";
+const STEAM_INSTALL_HL = "steam://install/70";
 const STEAM_STORE_CS = "https://store.steampowered.com/app/10/CounterStrike/";
+const STEAM_STORE_HL = "https://store.steampowered.com/app/70/HalfLife/";
 
 interface Props {
   gameDir: string | null;
@@ -51,15 +53,22 @@ function Step({ n, title, done, children }: { n: number; title: string; done: bo
   );
 }
 
+/** What the install has. The last two groups are per game: one complete game is enough. */
 function checks(s: GameDirStatus, fromSteam: boolean) {
   return [
     { label: "Motor Xash3D", ok: s.engine },
     { label: "Permiso para ejecutar", ok: s.executable },
     { label: "Sin cuarentena de macOS", ok: !s.quarantined },
     { label: fromSteam ? "Archivos de Half-Life (desde Steam)" : "Archivos de Half-Life (valve/)", ok: s.valve },
+    { label: "Half-Life: librerías del motor", ok: s.hlLibs },
     { label: fromSteam ? "Archivos de Counter-Strike (desde Steam)" : "Archivos de Counter-Strike (cstrike/)", ok: s.cstrike },
-    { label: "cs16-client (binarios y extras.pk3)", ok: s.client },
+    { label: "Counter-Strike: cs16-client (binarios y extras.pk3)", ok: s.client },
   ];
+}
+
+/** "Counter-Strike y Half-Life", "Half-Life"… whatever Steam has installed. */
+function steamGames(steam: SteamStatus): string {
+  return [steam.csInstalled && "Counter-Strike", steam.hlInstalled && "Half-Life"].filter(Boolean).join(" y ");
 }
 
 function GameDataStep({
@@ -80,11 +89,13 @@ function GameDataStep({
 
   return (
     <Step n={1} title="Archivos del juego" done={done}>
-      {steam?.csInstalled && steam.dataDir ? (
+      {steam?.dataDir ? (
         <div className="panel flex items-start gap-3 rounded-xl bg-surface p-3">
           <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" />
           <div className="min-w-0 flex-1">
-            <p className="text-sm">Counter-Strike encontrado en Steam</p>
+            <p className="text-sm">
+              {steamGames(steam)} {steam.csInstalled && steam.hlInstalled ? "encontrados" : "encontrado"} en Steam
+            </p>
             <p className="truncate text-xs text-muted" title={steam.dataDir}>
               {usingSteam ? "Se usan directamente, sin copiarlos." : steam.dataDir}
             </p>
@@ -102,24 +113,35 @@ function GameDataStep({
               <CircleExclamation className="mt-0.5 size-4 shrink-0 text-warning" />
               <div className="min-w-0">
                 <p className="text-sm">
-                  {steam.steamInstalled ? "Counter-Strike no está instalado en Steam" : "No encontramos Steam"}
+                  {steam.steamInstalled
+                    ? "Ni Counter-Strike ni Half-Life están instalados en Steam"
+                    : "No encontramos Steam"}
                 </p>
                 <p className="text-xs text-muted">
                   {steam.steamInstalled
-                    ? "Instalalo desde Steam: el launcher lo detecta solo cuando termine."
-                    : "Necesitás tu copia de Counter-Strike de Steam."}
+                    ? "Instalá el que tengas desde Steam: el launcher lo detecta solo cuando termine."
+                    : "Necesitás tu copia de Counter-Strike o de Half-Life de Steam."}
                 </p>
               </div>
             </div>
-            <Button
-              size="sm"
-              variant="secondary"
-              className="self-start"
-              onPress={() => platform.openUrl(steam.steamInstalled ? STEAM_INSTALL_CS : STEAM_STORE_CS)}
-            >
-              <ArrowUpRightFromSquare />
-              {steam.steamInstalled ? "Instalar en Steam" : "Conseguir Counter-Strike en Steam"}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onPress={() => platform.openUrl(steam.steamInstalled ? STEAM_INSTALL_CS : STEAM_STORE_CS)}
+              >
+                <ArrowUpRightFromSquare />
+                {steam.steamInstalled ? "Instalar Counter-Strike" : "Counter-Strike en Steam"}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onPress={() => platform.openUrl(steam.steamInstalled ? STEAM_INSTALL_HL : STEAM_STORE_HL)}
+              >
+                <ArrowUpRightFromSquare />
+                {steam.steamInstalled ? "Instalar Half-Life" : "Half-Life en Steam"}
+              </Button>
+            </div>
           </div>
         )
       )}
@@ -131,7 +153,7 @@ function GameDataStep({
       )}
       {!usingSteam && (
         <button type="button" className="sort-link self-start text-xs" onClick={onPickData}>
-          Tengo los archivos en otra carpeta (con valve/ y cstrike/)
+          Tengo los archivos en otra carpeta (con valve/ y, para Counter-Strike, cstrike/)
         </button>
       )}
     </Step>
@@ -142,7 +164,7 @@ export function SetupScreen(props: Props) {
   const { gameDir, dataDir, steam, official, status, busy, installing, progress, error } = props;
   const usingOfficial = !!official && gameDir === official.gameDir;
   const canFix = !!status?.engine && (!status.executable || status.quarantined);
-  const ownData = !!status?.valve && !!status?.cstrike && !dataDir;
+  const ownData = !!status?.valve && !dataDir;
   const percent = progress && progress.total > 0 ? Math.round((progress.downloaded / progress.total) * 100) : null;
 
   return (
@@ -152,7 +174,7 @@ export function SetupScreen(props: Props) {
           <p className="text-sm font-medium tracking-wide text-accent">Deagle Launcher</p>
           <h1 className="mt-1 text-2xl font-semibold">Preparemos el juego</h1>
           <p className="mt-1 text-sm text-muted">
-            Usa tu Counter-Strike de Steam y el motor Xash3D FWGS con cs16-client.
+            Usa tu Counter-Strike o tu Half-Life de Steam y el motor Xash3D FWGS.
           </p>
         </header>
 
@@ -256,7 +278,7 @@ export function SetupScreen(props: Props) {
           )}
           <p className="pt-2 text-center text-[11px] leading-snug text-muted">
             Proyecto independiente, sin afiliación con Valve. Counter-Strike y Half-Life son marcas de Valve
-            Corporation. Necesitás tu propia copia del juego en Steam.
+            Corporation. Necesitás tu propia copia de cada juego en Steam.
           </p>
         </div>
       </div>

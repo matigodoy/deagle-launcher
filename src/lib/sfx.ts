@@ -6,6 +6,7 @@
  * `data-sfx="none"`. Other buttons, options and checkboxes get "click".
  */
 import { platform } from "./platform";
+import type { GameId } from "./types";
 import { decodeWav } from "./wav";
 
 export type SoundName =
@@ -17,9 +18,13 @@ export type SoundName =
   | "connect"
   | "bots"
   | "launch"
-  | "shuffle";
+  | "shuffle"
+  | "newgame"
+  | "continue"
+  | "training";
 
-const ALL_SOUNDS: SoundName[] = ["click", "open", "close", "select", "deny", "connect", "bots", "launch", "shuffle"];
+/** Preloaded for every game; the rest load on first use (not every game has them all). */
+const COMMON_SOUNDS: SoundName[] = ["click", "open", "close", "select", "deny", "connect", "launch"];
 
 /** Quiet files (the HL menu sounds) get boosted, loud ones tamed, so all sit at a similar level. */
 const TARGET_PEAK = 0.7;
@@ -36,6 +41,7 @@ const RESUME_TIMEOUT_MS = 400;
 let ctx: AudioContext | null = null;
 let gameDir: string | null = null;
 let dataDir: string | null = null;
+let game: GameId = "cstrike";
 let enabled = true;
 let volume = 0.6;
 let cache = new Map<SoundName, Promise<Loaded | null>>();
@@ -77,7 +83,7 @@ async function runningContext(): Promise<AudioContext> {
 
 async function load(name: SoundName): Promise<Loaded | null> {
   if (!gameDir) return null;
-  const bytes = await platform.gameSound(gameDir, dataDir, name);
+  const bytes = await platform.gameSound(gameDir, dataDir, game, name);
   if (!bytes) return null;
   const wav = decodeWav(bytes);
   if (!wav) return null;
@@ -109,12 +115,20 @@ function get(name: SoundName) {
 }
 
 export const sfx = {
-  configure(options: { gameDir: string | null; dataDir: string | null; enabled: boolean; volume: number }) {
-    if (options.gameDir !== gameDir || options.dataDir !== dataDir) {
+  configure(options: {
+    gameDir: string | null;
+    dataDir: string | null;
+    /** The selected game: its action sounds are the ones that play. */
+    game: GameId;
+    enabled: boolean;
+    volume: number;
+  }) {
+    if (options.gameDir !== gameDir || options.dataDir !== dataDir || options.game !== game) {
       gameDir = options.gameDir;
       dataDir = options.dataDir;
+      game = options.game;
       cache = new Map();
-      if (gameDir) ALL_SOUNDS.forEach(get); // preload: first click should not lag
+      if (gameDir) COMMON_SOUNDS.forEach(get); // preload: first click should not lag
     }
     enabled = options.enabled;
     volume = Math.max(0, Math.min(1, options.volume / 100));

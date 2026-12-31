@@ -216,7 +216,7 @@ export function SettingsDrawer({
               />
 
               <SimpleSelect
-                label="Bots en práctica"
+                label="Bots en práctica (Counter-Strike)"
                 value={settings.botCount}
                 options={BOT_COUNTS.map((n) => ({ id: n, label: `${n} bots` }))}
                 onChange={(botCount) => onChange({ botCount })}

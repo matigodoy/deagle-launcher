@@ -14,9 +14,10 @@ import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Store } from "@tauri-apps/plugin-store";
 import packageJson from "../../package.json";
 import {
-  DEFAULT_SETTINGS,
+  migrateSettings,
   type GameDirStatus,
   type GameExited,
+  type GameId,
   type GameLogSnapshot,
   type InstalledVersions,
   type InstallManifest,
@@ -26,6 +27,7 @@ import {
   type MonitorInfo,
   type PlayerInfo,
   type Presence,
+  type SaveInfo,
   type ServerStatus,
   type Settings,
   type SteamStatus,
@@ -52,10 +54,17 @@ export interface Platform {
   factoryReset(): Promise<void>;
   checkGameDir(gameDir: string, dataDir: string | null): Promise<GameDirStatus>;
   fixGameDir(gameDir: string, dataDir: string | null): Promise<GameDirStatus>;
-  readPlayerName(gameDir: string, dataDir: string | null): Promise<string | null>;
-  /** Finds Steam and its Counter-Strike install. */
+  readPlayerName(gameDir: string, dataDir: string | null, game: GameId): Promise<string | null>;
+  /** Finds Steam and its Counter-Strike / Half-Life install. */
   detectSteam(): Promise<SteamStatus>;
-  recentServers(gameDir: string): Promise<string[]>;
+  /** Servers from the game's own in-game history, newest first. */
+  recentServers(gameDir: string, game: GameId): Promise<string[]>;
+  /** Half-Life saved games, newest first. */
+  listSaves(gameDir: string): Promise<SaveInfo[]>;
+  /** The screenshot (BMP) stored with a saved game, or null. */
+  saveShot(gameDir: string, name: string): Promise<ArrayBuffer | null>;
+  /** The game's own icon (ICO) from the user's copy, or null. */
+  gameIcon(gameDir: string, dataDir: string | null, game: GameId): Promise<ArrayBuffer | null>;
   listMaps(gameDir: string): Promise<string[]>;
   monitors(): Promise<MonitorInfo[]>;
   launchGame(options: LaunchOptions): Promise<void>;
@@ -68,7 +77,7 @@ export interface Platform {
   /** Shows a file in Finder. */
   revealPath(path: string): Promise<void>;
   /** Raw WAV bytes of a UI sound from the user's game folder, or null. */
-  gameSound(gameDir: string, dataDir: string | null, name: string): Promise<ArrayBuffer | null>;
+  gameSound(gameDir: string, dataDir: string | null, game: GameId, name: string): Promise<ArrayBuffer | null>;
   /** Live A2S info for each server, in the same order. */
   queryServers(addresses: string[]): Promise<ServerStatus[]>;
   queryPlayers(address: string): Promise<PlayerInfo[]>;
@@ -106,8 +115,7 @@ const tauriPlatform: Platform = {
 
   async loadSettings() {
     const store = await Store.load("settings.json");
-    const saved = await store.get<Partial<Settings>>(SETTINGS_KEY);
-    return { ...DEFAULT_SETTINGS, ...saved };
+    return migrateSettings(await store.get(SETTINGS_KEY));
   },
 
   async saveSettings(settings) {
@@ -125,7 +133,7 @@ const tauriPlatform: Platform = {
   },
 
   async pickDataDir() {
-    const dir = await open({ directory: true, multiple: false, title: "Elegí la carpeta con valve/ y cstrike/" });
+    const dir = await open({ directory: true, multiple: false, title: "Elegí la carpeta con valve/ (y cstrike/)" });
     return typeof dir === "string" ? dir : null;
   },
   checkDataDir: (path) => invoke("check_data_dir", { path }),
@@ -144,9 +152,24 @@ const tauriPlatform: Platform = {
   },
   checkGameDir: (gameDir, dataDir) => invoke("check_game_dir", { gameDir, dataDir }),
   fixGameDir: (gameDir, dataDir) => invoke("fix_game_dir", { gameDir, dataDir }),
-  readPlayerName: (gameDir, dataDir) => invoke("read_player_name", { gameDir, dataDir }),
+  readPlayerName: (gameDir, dataDir, game) => invoke("read_player_name", { gameDir, dataDir, game }),
   detectSteam: () => invoke("detect_steam"),
-  recentServers: (gameDir) => invoke("recent_servers", { gameDir }),
+  recentServers: (gameDir, game) => invoke("recent_servers", { gameDir, game }),
+  listSaves: (gameDir) => invoke("list_saves", { gameDir }),
+  async saveShot(gameDir, name) {
+    try {
+      return await invoke<ArrayBuffer>("save_shot", { gameDir, name });
+    } catch {
+      return null;
+    }
+  },
+  async gameIcon(gameDir, dataDir, game) {
+    try {
+      return await invoke<ArrayBuffer>("game_icon", { gameDir, dataDir, game });
+    } catch {
+      return null; // no icon in this copy: the list shows the game's initials
+    }
+  },
   listMaps: (gameDir) => invoke("list_maps", { gameDir }),
 
   async monitors() {
@@ -176,9 +199,9 @@ const tauriPlatform: Platform = {
   onGameLog: (handler) => listen<{ lines: string[] }>("game-log", (e) => handler(e.payload.lines)),
   revealPath: (path) => revealItemInDir(path),
 
-  async gameSound(gameDir, dataDir, name) {
+  async gameSound(gameDir, dataDir, game, name) {
     try {
-      return await invoke<ArrayBuffer>("game_sound", { gameDir, dataDir, name });
+      return await invoke<ArrayBuffer>("game_sound", { gameDir, dataDir, game, name });
     } catch {
       return null; // missing file: just stay silent
     }
@@ -250,18 +273,37 @@ const mockCrosshair: Record<string, string> = {
   hud_color: "255 160 0",
 };
 
+/** `?nohl` / `?nocs` preview an install where one of the games can't run. */
 function mockStatus(): GameDirStatus {
+  const params = new URLSearchParams(location.search);
+  const hlLibs = !params.has("nohl");
+  const client = !params.has("nocs");
   return {
     engine: true,
     executable: true,
     quarantined: false,
     valve: true,
     cstrike: true,
-    client: true,
-    bots: true,
+    client,
+    bots: client,
+    hlLibs,
+    campaign: true,
     supportsDisplay: false,
-    ok: true,
+    csReady: client,
+    hlReady: hlLibs,
+    ok: client || hlLibs,
   };
+}
+
+/** `?nosaves` previews Half-Life before the first saved game. */
+function mockSaves(): SaveInfo[] {
+  if (new URLSearchParams(location.search).has("nosaves")) return [];
+  const now = Math.floor(Date.now() / 1000);
+  return [
+    { name: "quick", map: "c1a3a", title: null, elapsed: "154:02", modified: now - 2 * 3600, hasShot: false },
+    { name: "autosave", map: "c1a3", title: null, elapsed: "149:40", modified: now - 3 * 3600, hasShot: false },
+    { name: "save001", map: "c1a0", title: null, elapsed: "12:31", modified: now - 6 * 86400, hasShot: false },
+  ];
 }
 
 const MOCK_MAPS = ["de_dust2", "de_inferno", "de_nuke", "cs_office", "de_train", "de_aztec"];
@@ -286,7 +328,30 @@ const MOCK_SERVER_NAMES = [
   "[AR] Público II · Mapas viejos",
 ];
 
+/** Made-up Half-Life servers, on documentation-only addresses (198.51.100.x). */
+const MOCK_HL_SERVERS = ["Deathmatch Clásico · Crossfire 24/7", "Half-Life DM · Mapas viejos", "Bunker y Stalkyard", "Coop Campaña"];
+const MOCK_HL_MAPS = ["crossfire", "stalkyard", "bounce", "datacore", "undertow"];
+const isMockHlAddress = (address: string) => address.startsWith("198.51.100.");
+
 function mockServer(address: string, i: number): ServerStatus {
+  if (isMockHlAddress(address)) {
+    return {
+      address,
+      error: null,
+      info: {
+        name: MOCK_HL_SERVERS[i % MOCK_HL_SERVERS.length],
+        map: MOCK_HL_MAPS[i % MOCK_HL_MAPS.length],
+        folder: "valve",
+        game: "Half-Life",
+        players: (i * 5 + 7) % 17,
+        maxPlayers: 16,
+        bots: 0,
+        password: false,
+        vac: true,
+        pingMs: 24 + ((i * 41) % 150),
+      },
+    };
+  }
   if (i % 7 === 5) return { address, info: null, error: "Sin respuesta" };
   const maxPlayers = i % 3 === 0 ? 20 : 32;
   return {
@@ -313,9 +378,9 @@ const mockPlatform: Platform = {
   async loadSettings() {
     try {
       const raw = localStorage.getItem(SETTINGS_KEY);
-      return { ...DEFAULT_SETTINGS, ...(raw ? JSON.parse(raw) : {}) };
+      return migrateSettings(raw ? JSON.parse(raw) : null);
     } catch {
-      return { ...DEFAULT_SETTINGS };
+      return migrateSettings(null);
     }
   },
 
@@ -377,21 +442,35 @@ const mockPlatform: Platform = {
   },
   checkGameDir: async () => mockStatus(),
   fixGameDir: async () => mockStatus(),
-  readPlayerName: async () => "matiGOD",
+  readPlayerName: async (_gameDir, _dataDir, game) => (game === "valve" ? "Gordon" : "matiGOD"),
   detectSteam: async () => {
     const mode = new URLSearchParams(location.search).get("steam");
-    if (mode === "none") return { steamInstalled: false, csInstalled: false, dataDir: null };
-    if (mode === "nocs") return { steamInstalled: true, csInstalled: false, dataDir: null };
-    return { steamInstalled: true, csInstalled: true, dataDir: "/Users/demo/Library/Application Support/Steam/steamapps/common/Half-Life" };
+    const dataDir = "/Users/demo/Library/Application Support/Steam/steamapps/common/Half-Life";
+    if (mode === "none") return { steamInstalled: false, csInstalled: false, hlInstalled: false, dataDir: null };
+    if (mode === "nocs") return { steamInstalled: true, csInstalled: false, hlInstalled: false, dataDir: null };
+    if (mode === "hl") return { steamInstalled: true, csInstalled: false, hlInstalled: true, dataDir };
+    return { steamInstalled: true, csInstalled: true, hlInstalled: true, dataDir };
   },
-  recentServers: async () => ["45.235.98.52:27038", "82.77.209.165:27015", "186.19.63.56:27015"],
+  // Documentation-only addresses (RFC 5737), not real servers.
+  recentServers: async (_gameDir, game) =>
+    game === "valve"
+      ? ["198.51.100.70:27015", "198.51.100.71:27015"]
+      : new URLSearchParams(location.search).has("noservers")
+        ? []
+        : ["203.0.113.13:27015", "203.0.113.31:27015", "203.0.113.32:27015"],
+  listSaves: async () => mockSaves(),
+  // Valve's files are not available outside the native app.
+  saveShot: async () => null,
+  gameIcon: async () => null,
   listMaps: async () => ["cs_italy", "cs_office", "de_aztec", "de_dust2", "de_inferno", "de_nuke", "de_train"],
 
   monitors: async () =>
-    toSdlOrder([
-      { name: "Pantalla integrada", x: 0, y: 0, width: 1512, height: 982, primary: true, scaleFactor: 2 },
-      { name: "LF22T35", x: 1512, y: -98, width: 1920, height: 1080, primary: false, scaleFactor: 1 },
-    ]),
+    toSdlOrder(
+      [
+        { name: "Pantalla integrada", x: 0, y: 0, width: 1512, height: 982, primary: true, scaleFactor: 2 },
+        { name: "LF22T35", x: 1512, y: -98, width: 1920, height: 1080, primary: false, scaleFactor: 1 },
+      ].slice(0, new URLSearchParams(location.search).has("onemonitor") ? 1 : 2),
+    ),
 
   async launchGame() {
     if (mockRunning) throw "El juego ya está abierto";

@@ -132,12 +132,13 @@ export function Credits({ isOpen, onOpenChange }: Props) {
                     </Alert.Description>
                     <ul className="list-disc pl-4 text-xs">
                       <li>tus ajustes (carpeta, tema, favoritos, monitor, sonidos…)</li>
-                      <li>la instalación oficial del motor y cs16-client</li>
+                      <li>la instalación oficial del motor y cs16-client, con lo que guarda adentro: configuración,
+                        mapas bajados y partidas guardadas de Half-Life</li>
                       <li>los registros del launcher</li>
                     </ul>
                     <p className="text-xs">
-                      No se toca: Steam, tu Counter-Strike de Steam ni tus carpetas propias de Xash3D (con sus
-                      configs y miras).
+                      No se toca: Steam, tus juegos de Steam ni tus carpetas propias de Xash3D (con sus configs,
+                      miras y partidas guardadas).
                     </p>
                     {resetError && <p className="text-xs font-semibold">{resetError}</p>}
                     <div className="flex gap-2 pt-1">

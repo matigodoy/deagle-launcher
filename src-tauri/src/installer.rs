@@ -99,7 +99,17 @@ const USER_FILES: &[&str] = &[
     "cstrike/video.cfg",
     "cstrike/opengl.cfg",
     "cstrike/history_servers.lst",
+    "valve/config.cfg",
+    "valve/config.cfg.deagle.bak",
+    "valve/video.cfg",
+    "valve/opengl.cfg",
+    "valve/history_servers.lst",
 ];
+
+/// Folders of user files where the newest copy of each file wins
+/// (Half-Life's saved games: `quick.sav` and `autosave.sav` are rewritten
+/// all the time under the same name).
+const USER_DIRS: &[&str] = &["valve/save"];
 
 fn read_manifest(dir: &Path) -> Option<InstallManifest> {
     serde_json::from_slice(&fs::read(dir.join(MANIFEST)).ok()?).ok()
@@ -122,6 +132,28 @@ fn sync_user_files(from: &Path, to: &Path) -> Result<(), String> {
             if let Some(parent) = dst.parent() {
                 fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
+            fs::copy(&src, &dst).map_err(|e| e.to_string())?;
+        }
+    }
+    for rel in USER_DIRS {
+        copy_newer(&from.join(rel), &to.join(rel))?;
+    }
+    Ok(())
+}
+
+/// Copies the files of `from` (not its subfolders) that `to` lacks or has an
+/// older copy of.
+fn copy_newer(from: &Path, to: &Path) -> Result<(), String> {
+    let Ok(entries) = fs::read_dir(from) else { return Ok(()) };
+    let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
+    for entry in entries.flatten() {
+        let src = entry.path();
+        if !entry.file_type().map_err(|e| e.to_string())?.is_file() {
+            continue;
+        }
+        let dst = to.join(entry.file_name());
+        if !dst.exists() || modified(&src) > modified(&dst) {
+            fs::create_dir_all(to).map_err(|e| e.to_string())?;
             fs::copy(&src, &dst).map_err(|e| e.to_string())?;
         }
     }
@@ -471,6 +503,24 @@ mod tests {
 
         swap_with_previous(&root).unwrap(); // undo
         assert_eq!(read_manifest(&root.join(OFFICIAL)).unwrap().engine_commit, "new1234");
+
+        // Half-Life saves: the newest copy of each file follows the player both ways.
+        let save = |dir: &str| root.join(dir).join("valve/save/quick.sav");
+        let at = |secs: u64| std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+        for (dir, text, secs) in [(OFFICIAL, "newer progress", 2_000), (PREVIOUS, "older progress", 1_000)] {
+            fs::create_dir_all(save(dir).parent().unwrap()).unwrap();
+            fs::write(save(dir), text).unwrap();
+            fs::File::options().write(true).open(save(dir)).unwrap().set_modified(at(secs)).unwrap();
+        }
+        fs::write(root.join(OFFICIAL).join("valve/config.cfg"), "name \"Gordon\"").unwrap();
+        swap_with_previous(&root).unwrap();
+        assert_eq!(fs::read_to_string(save(OFFICIAL)).unwrap(), "newer progress");
+        assert_eq!(fs::read_to_string(root.join(OFFICIAL).join("valve/config.cfg")).unwrap(), "name \"Gordon\"");
+        // An older save never replaces a newer one.
+        fs::write(save(PREVIOUS), "stale").unwrap();
+        fs::File::options().write(true).open(save(PREVIOUS)).unwrap().set_modified(at(500)).unwrap();
+        swap_with_previous(&root).unwrap();
+        assert_eq!(fs::read_to_string(save(OFFICIAL)).unwrap(), "newer progress");
 
         fs::remove_dir_all(root.join(PREVIOUS)).unwrap();
         assert!(swap_with_previous(&root).is_err(), "nothing to roll back to");
